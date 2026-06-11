@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 using H.NotifyIcon;
 using DrawingIcon = System.Drawing.Icon;
@@ -15,7 +16,8 @@ public sealed class TrayIconHost : IDisposable
 
     // H.NotifyIcon's IconSource only converts URI-backed images (anything else throws
     // inside its ToStreamAsync), so both icons are fed to the Win32 layer as
-    // System.Drawing.Icon via the Icon property instead.
+    // System.Drawing.Icon via the Icon property instead. The Icon setter DISPOSES the
+    // previously assigned icon, so it only ever receives throwaway clones of these masters.
     private readonly TaskbarIcon _icon;
     private readonly DrawingIcon _normalIcon;
     private readonly DrawingIcon _editIcon;
@@ -29,7 +31,7 @@ public sealed class TrayIconHost : IDisposable
         _icon = new TaskbarIcon
         {
             ToolTipText = "Docky",
-            Icon = _normalIcon,
+            Icon = (DrawingIcon)_normalIcon.Clone(),
             ContextMenu = BuildMenu(onEditModeChanged, onPauseChanged),
         };
 
@@ -87,7 +89,7 @@ public sealed class TrayIconHost : IDisposable
 
     private void SetEditVisual(bool editMode)
     {
-        _icon.Icon = editMode ? _editIcon : _normalIcon;
+        _icon.Icon = (DrawingIcon)(editMode ? _editIcon : _normalIcon).Clone();
         _icon.ToolTipText = editMode ? "Docky — edit mode" : "Docky";
     }
 
@@ -97,22 +99,50 @@ public sealed class TrayIconHost : IDisposable
         return new DrawingIcon(stream);
     }
 
-    /// <summary>The app icon with an accent-colored badge in the corner. Clearly "armed".</summary>
+    /// <summary>The app icon wrapped in an accent-colored glow and rim. Clearly "armed".</summary>
     private static DrawingIcon RenderEditIcon()
     {
-        var accent = Application.Current.Resources["AccentBrush"] as SolidColorBrush
-                     ?? new SolidColorBrush(Color.FromRgb(0x4F, 0xE3, 0xC1));
-        var ring = new Pen(new SolidColorBrush(Color.FromRgb(0x16, 0x18, 0x1D)), 2);
+        var accent = (Application.Current.Resources["AccentBrush"] as SolidColorBrush)?.Color
+                     ?? Color.FromRgb(0x4F, 0xE3, 0xC1);
 
-        var visual = new DrawingVisual();
-        using (var dc = visual.RenderOpen())
+        const int canvas = 32;
+        const double inset = 3;
+        const double plate = canvas - 2 * inset;
+        // Same corner ratio as the artwork (radius 246 on the 1240px plate).
+        const double radius = plate * 246.0 / 1240.0;
+
+        var image = new Image
         {
-            dc.DrawImage(LoadAppIconFrame(32), new Rect(0, 0, 32, 32));
-            dc.DrawEllipse(accent, ring, new Point(24, 24), 6.5, 6.5);
-        }
+            Source = LoadAppIconFrame(canvas),
+            Width = plate,
+            Height = plate,
+            Effect = new DropShadowEffect { Color = accent, BlurRadius = 7, ShadowDepth = 0, Opacity = 1 },
+        };
+        RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
 
-        var bitmap = new RenderTargetBitmap(32, 32, 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(visual);
+        var rim = new System.Windows.Shapes.Rectangle
+        {
+            Width = plate,
+            Height = plate,
+            RadiusX = radius,
+            RadiusY = radius,
+            Stroke = new SolidColorBrush(accent),
+            StrokeThickness = 1.5,
+        };
+
+        var root = new Canvas { Width = canvas, Height = canvas };
+        Canvas.SetLeft(image, inset);
+        Canvas.SetTop(image, inset);
+        Canvas.SetLeft(rim, inset);
+        Canvas.SetTop(rim, inset);
+        root.Children.Add(image);
+        root.Children.Add(rim);
+        root.Measure(new Size(canvas, canvas));
+        root.Arrange(new Rect(0, 0, canvas, canvas));
+        root.UpdateLayout();
+
+        var bitmap = new RenderTargetBitmap(canvas, canvas, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(root);
         return ToIcon(bitmap);
     }
 

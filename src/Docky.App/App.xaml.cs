@@ -32,20 +32,13 @@ public partial class App : Application
         // so this is a blanket net; logs land in %APPDATA%\Docky\logs.
         DispatcherUnhandledException += (_, args) =>
         {
-            try
-            {
-                var logDir = Path.Combine(AppPaths.ConfigRoot, "logs");
-                Directory.CreateDirectory(logDir);
-                File.AppendAllText(
-                    Path.Combine(logDir, "errors.log"),
-                    $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {args.Exception}\n\n");
-            }
-            catch (IOException)
-            {
-                // Logging must never make things worse.
-            }
+            LogException(args.Exception);
             args.Handled = true;
         };
+        // Exceptions thrown inside raw window-message callbacks (e.g. the tray icon's
+        // message pump) never reach the dispatcher hook and kill the process — this
+        // can't stop them, but it gets them into errors.log instead of only the Event Log.
+        AppDomain.CurrentDomain.UnhandledException += (_, args) => LogException(args.ExceptionObject);
 
         // Use the user's Windows accent color wherever the theme references AccentBrush
         // (edit-mode outline, tray edit icon). Falls back to the theme teal if DWM says no.
@@ -81,6 +74,22 @@ public partial class App : Application
             _instanceMutex.Dispose();
         }
         base.OnExit(e);
+    }
+
+    private static void LogException(object exception)
+    {
+        try
+        {
+            var logDir = Path.Combine(AppPaths.ConfigRoot, "logs");
+            Directory.CreateDirectory(logDir);
+            File.AppendAllText(
+                Path.Combine(logDir, "errors.log"),
+                $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {exception}\n\n");
+        }
+        catch (IOException)
+        {
+            // Logging must never make things worse.
+        }
     }
 
     private static DockConfig CreateDefaultDock(ConfigStore store)
