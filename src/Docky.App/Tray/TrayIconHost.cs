@@ -2,8 +2,8 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
+using Docky.Interop;
 using H.NotifyIcon;
 using DrawingIcon = System.Drawing.Icon;
 
@@ -25,8 +25,11 @@ public sealed class TrayIconHost : IDisposable
 
     public TrayIconHost(Action<bool> onEditModeChanged, Action<bool> onPauseChanged)
     {
-        _normalIcon = LoadAppIcon();
-        _editIcon = RenderEditIcon();
+        // Render at the size the tray actually displays; letting the shell rescale a
+        // 32px icon blurs away exactly the rim/glow the edit state relies on.
+        var size = SystemMetrics.SmallIconSize();
+        _normalIcon = LoadAppIcon(size);
+        _editIcon = RenderEditIcon(size);
 
         _icon = new TaskbarIcon
         {
@@ -93,57 +96,67 @@ public sealed class TrayIconHost : IDisposable
         _icon.ToolTipText = editMode ? "Docky — edit mode" : "Docky";
     }
 
-    private static DrawingIcon LoadAppIcon()
+    private static DrawingIcon LoadAppIcon(int sizePx)
     {
         using var stream = Application.GetResourceStream(new Uri(AppIconUri))!.Stream;
-        return new DrawingIcon(stream);
+        return new DrawingIcon(stream, sizePx, sizePx);
     }
 
-    /// <summary>The app icon wrapped in an accent-colored glow and rim. Clearly "armed".</summary>
-    private static DrawingIcon RenderEditIcon()
+    /// <summary>The app icon washed and ringed in the accent color. Clearly "armed".</summary>
+    private static DrawingIcon RenderEditIcon(int sizePx)
     {
         var accent = (Application.Current.Resources["AccentBrush"] as SolidColorBrush)?.Color
                      ?? Color.FromRgb(0x4F, 0xE3, 0xC1);
+        // Accents are often dark (this machine's is #AD0000); push to full brightness
+        // or the glow disappears against a dark taskbar.
+        var glow = Brighten(accent);
 
-        const int canvas = 32;
-        const double inset = 3;
-        const double plate = canvas - 2 * inset;
+        var scale = sizePx / 16.0;
+        var inset = 2 * scale;
+        var plate = sizePx - 2 * inset;
         // Same corner ratio as the artwork (radius 246 on the 1240px plate).
-        const double radius = plate * 246.0 / 1240.0;
+        var radius = plate * 246.0 / 1240.0;
+        var plateRect = new Rect(inset, inset, plate, plate);
 
-        var image = new Image
+        var visual = new DrawingVisual();
+        RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.HighQuality);
+        using (var dc = visual.RenderOpen())
         {
-            Source = LoadAppIconFrame(canvas),
-            Width = plate,
-            Height = plate,
-            Effect = new DropShadowEffect { Color = accent, BlurRadius = 7, ShadowDepth = 0, Opacity = 1 },
-        };
-        RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+            dc.DrawImage(LoadAppIconFrame(sizePx), plateRect);
 
-        var rim = new System.Windows.Shapes.Rectangle
-        {
-            Width = plate,
-            Height = plate,
-            RadiusX = radius,
-            RadiusY = radius,
-            Stroke = new SolidColorBrush(accent),
-            StrokeThickness = 1.5,
-        };
+            // Wash the plate so the whole icon reads "armed", not just its border.
+            dc.PushClip(new RectangleGeometry(plateRect, radius, radius));
+            dc.DrawRectangle(Solid(glow, 0x4D), null, plateRect);
+            dc.Pop();
 
-        var root = new Canvas { Width = canvas, Height = canvas };
-        Canvas.SetLeft(image, inset);
-        Canvas.SetTop(image, inset);
-        Canvas.SetLeft(rim, inset);
-        Canvas.SetTop(rim, inset);
-        root.Children.Add(image);
-        root.Children.Add(rim);
-        root.Measure(new Size(canvas, canvas));
-        root.Arrange(new Rect(0, 0, canvas, canvas));
-        root.UpdateLayout();
+            // Layered strokes fake a glow that survives 16px rendering, where a real
+            // blur effect washes out to nothing.
+            dc.DrawRoundedRectangle(null, new Pen(Solid(glow, 0x32), 4.0 * scale), plateRect, radius, radius);
+            dc.DrawRoundedRectangle(null, new Pen(Solid(glow, 0x6E), 2.5 * scale), plateRect, radius, radius);
+            dc.DrawRoundedRectangle(null, new Pen(Solid(glow, 0xFF), 1.2 * scale), plateRect, radius, radius);
+        }
 
-        var bitmap = new RenderTargetBitmap(canvas, canvas, 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(root);
+        var bitmap = new RenderTargetBitmap(sizePx, sizePx, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
         return ToIcon(bitmap);
+    }
+
+    private static SolidColorBrush Solid(Color color, byte alpha) =>
+        new(Color.FromArgb(alpha, color.R, color.G, color.B));
+
+    /// <summary>Scales a color to full brightness, preserving hue and saturation.</summary>
+    private static Color Brighten(Color color)
+    {
+        var max = Math.Max(color.R, Math.Max(color.G, color.B));
+        if (max == 0)
+        {
+            return Color.FromRgb(0xFF, 0xFF, 0xFF);
+        }
+        var factor = 255.0 / max;
+        return Color.FromRgb(
+            (byte)Math.Min(255, color.R * factor),
+            (byte)Math.Min(255, color.G * factor),
+            (byte)Math.Min(255, color.B * factor));
     }
 
     private static BitmapSource LoadAppIconFrame(int sizePx)
