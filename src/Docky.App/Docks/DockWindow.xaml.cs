@@ -25,7 +25,7 @@ public partial class DockWindow : Window
     private const double AddButtonWidth = 36;
     private const double DragStartThreshold = 4;
     private const double RemoveDistance = 24;
-    private const double SnapThreshold = 12;
+    private const double SnapThreshold = 30;
 
     private readonly DockConfig _config;
     private readonly Action<DockConfig> _save;
