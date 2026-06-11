@@ -59,12 +59,18 @@ Record here any choice the spec left open, with date and rationale. Update SPEC.
 - **2026-06-11 (T1.3):** .lnk files are always classified as App items regardless of link target; ShellExecute launches them correctly either way.
 
 ## Notes / blockers
-*(none)*
+- **User request (2026-06-11):** docks must survive Show Desktop / Win+D (currently the raised desktop covers them; only refocusing an app brings them back). Covered by T2.6 desktop-pinned layering (HWND_BOTTOM reassertion) — treat as a priority within T2.6, and consider whether desktop-pinned should be the default layering.
 
 ---
 
 ## Session log
 Newest entry on top. Format: `### YYYY-MM-DD — <agent/session>` then bullets: tasks touched, surprises, handoff notes.
+
+### 2026-06-11 — T1.5 follow-up fixes (user feedback)
+- **Snapping didn't engage at all (user):** `DragMove()` runs a *native modal move loop* — the WPF window never holds mouse capture and fighting the loop's SetWindowPos from LocationChanged is wrong anyway. Rewrote as a `WM_MOVING` WndProc hook (verified on learn.microsoft.com: 0x0216, RECT in screen px, return TRUE): adjust the proposed rect in-message. Marshalling lives in `Docky.Interop.WindowMessages`; snap math unchanged (SnapSolver, now fed pixels with a DPI-scaled threshold).
+- **Tray context menu flashes closed on first right-click (user):** same focus-arbitration disease as the dock menus — fixed identically by foregrounding the owner *before* the menu opens, via `TrayRightMouseDown` + `TrayIcon.WindowHandle` (H.NotifyIcon exposes the tray's message window).
+- **Show Desktop hides docks (user):** Win+D raises the desktop over all normal windows (it does NOT minimize — the OnStateChanged guard can't see it). Deferred to T2.6 desktop-pinned layering per plan; recorded as priority in Notes.
+- User to verify: tray right-click opens on first try; edit-mode drag snaps to edges/center and respects the toggle.
 
 ### 2026-06-11 — T1.5 positioning, multi-monitor, snapping
 - T1.5 code complete + verified. `Docky.Interop.Monitors` (EnumDisplayMonitors/GetMonitorInfoW, verified on learn.microsoft.com; `[UnmanagedCallersOnly]` callback + GCHandle for results). `DockConfig.Monitor` (device name; null = legacy absolute → adopted on first load, no schema bump needed since the field defaults). `AppConfig.SnapToEdges` (default on, tray menu toggle). `SnapSolver` in Core = pure snap geometry (work-area edges + horizontal center + other-dock abut/align), 7 unit tests.

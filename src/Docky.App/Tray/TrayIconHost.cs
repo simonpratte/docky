@@ -50,6 +50,9 @@ public sealed class TrayIconHost : IDisposable
                 _editModeItem.IsChecked = !_editModeItem.IsChecked;
             }
         };
+        // Foreground the tray's message window BEFORE the context menu opens, or the first
+        // open loses focus arbitration and instantly dismisses (same fix as the dock menus).
+        _icon.TrayRightMouseDown += (_, _) => WindowStyling.ActivateWindow(_icon.TrayIcon.WindowHandle);
         _icon.ForceCreate();
     }
 

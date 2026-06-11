@@ -37,7 +37,6 @@ public partial class DockWindow : Window
     private bool _editMode;
     private bool _displaced;        // home monitor absent; parked on primary until it returns
     private bool _applyingPosition; // programmatic placement in progress
-    private bool _snapping;         // re-entrancy guard: snapping moves the window
 
     private DockItemViewModel? _dragItem;
     private FrameworkElement? _dragElement;
@@ -78,7 +77,6 @@ public partial class DockWindow : Window
             {
                 return;
             }
-            TrySnap();
             _positionSaveTimer.Stop();
             _positionSaveTimer.Start();
         };
@@ -144,43 +142,45 @@ public partial class DockWindow : Window
         _config.Top = Top - monitor.WorkArea.Y;
     }
 
-    private void TrySnap()
+    /// <summary>
+    /// Snaps the proposed rect of a WM_MOVING message. DragMove runs a native modal move
+    /// loop (the WPF window never holds mouse capture), so adjusting the rect in-message
+    /// is the only approach that doesn't fight the loop's own SetWindowPos calls.
+    /// All math is in screen pixels, the message's coordinate space.
+    /// </summary>
+    private nint OnWindowMessage(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled)
     {
-        // Only during a background DragMove: the window itself holds mouse capture then.
-        // Item drags capture their element; programmatic moves hold no capture at all.
-        if (_snapping || !_snapEnabled() || !IsMouseCaptured
-            || Mouse.LeftButton != MouseButtonState.Pressed)
+        if (msg != WindowMessages.WmMoving || !_snapEnabled())
         {
-            return;
+            return 0;
         }
 
-        var monitors = MonitorLayout.GetAll(DpiScale);
+        var (left, top, right, bottom) = WindowMessages.ReadRect(lParam);
+        var center = new Point((left + right) / 2.0, (top + bottom) / 2.0);
+        var monitors = Monitors.GetAll();
         if (monitors.Count == 0)
         {
-            return;
+            return 0;
         }
+        var monitor = monitors.FirstOrDefault(m =>
+            center.X >= m.Bounds.Left && center.X < m.Bounds.Right
+            && center.Y >= m.Bounds.Top && center.Y < m.Bounds.Bottom) ?? monitors[0];
 
-        var area = MonitorLayout.Containing(monitors, new Point(Left + Width / 2, Top + Height / 2)).WorkArea;
-        var (left, top) = SnapSolver.Snap(
-            new RectD(Left, Top, Width, Height),
-            new RectD(area.X, area.Y, area.Width, area.Height),
+        var work = monitor.WorkArea;
+        var (snappedLeft, snappedTop) = SnapSolver.Snap(
+            new RectD(left, top, right - left, bottom - top),
+            new RectD(work.Left, work.Top, work.Width, work.Height),
             [], // other docks become snap targets in T1.7
-            SnapThreshold);
-        if (left == Left && top == Top)
-        {
-            return;
-        }
+            SnapThreshold * DpiScale);
 
-        _snapping = true;
-        try
-        {
-            Left = left;
-            Top = top;
-        }
-        finally
-        {
-            _snapping = false;
-        }
+        WindowMessages.WriteRect(
+            lParam,
+            (int)Math.Round(snappedLeft),
+            (int)Math.Round(snappedTop),
+            (int)Math.Round(snappedLeft) + (right - left),
+            (int)Math.Round(snappedTop) + (bottom - top));
+        handled = true;
+        return 1; // TRUE: message processed
     }
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e) =>
@@ -634,7 +634,9 @@ public partial class DockWindow : Window
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
-        WindowStyling.MakeUnfocusableToolWindow(new WindowInteropHelper(this).Handle);
+        var handle = new WindowInteropHelper(this).Handle;
+        WindowStyling.MakeUnfocusableToolWindow(handle);
+        HwndSource.FromHwnd(handle)?.AddHook(OnWindowMessage);
     }
 
     // Docks are desktop fixtures: refuse minimize/maximize from Win+M, "minimize all" tools, etc.
