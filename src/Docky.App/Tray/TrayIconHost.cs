@@ -23,7 +23,11 @@ public sealed class TrayIconHost : IDisposable
     private readonly DrawingIcon _editIcon;
     private MenuItem? _editModeItem;
 
-    public TrayIconHost(Action<bool> onEditModeChanged, Action<bool> onPauseChanged)
+    public TrayIconHost(
+        Action<bool> onEditModeChanged,
+        Action<bool> onPauseChanged,
+        bool snapToEdges,
+        Action<bool> onSnapChanged)
     {
         // Render at the size the tray actually displays; letting the shell rescale a
         // 32px icon blurs away exactly the rim/glow the edit state relies on.
@@ -35,7 +39,7 @@ public sealed class TrayIconHost : IDisposable
         {
             ToolTipText = "Docky",
             Icon = (DrawingIcon)_normalIcon.Clone(),
-            ContextMenu = BuildMenu(onEditModeChanged, onPauseChanged),
+            ContextMenu = BuildMenu(onEditModeChanged, onPauseChanged, snapToEdges, onSnapChanged),
         };
 
         // Left-clicking the tray icon toggles edit mode (drives the menu checkbox, which fires the callback).
@@ -56,7 +60,11 @@ public sealed class TrayIconHost : IDisposable
         _editIcon.Dispose();
     }
 
-    private ContextMenu BuildMenu(Action<bool> onEditModeChanged, Action<bool> onPauseChanged)
+    private ContextMenu BuildMenu(
+        Action<bool> onEditModeChanged,
+        Action<bool> onPauseChanged,
+        bool snapToEdges,
+        Action<bool> onSnapChanged)
     {
         var menu = new ContextMenu();
         menu.Items.Add(Stub("New dock"));
@@ -74,6 +82,11 @@ public sealed class TrayIconHost : IDisposable
         };
         menu.Items.Add(editMode);
         _editModeItem = editMode;
+
+        var snap = new MenuItem { Header = "Snap to edges", IsCheckable = true, IsChecked = snapToEdges };
+        snap.Checked += (_, _) => onSnapChanged(true);
+        snap.Unchecked += (_, _) => onSnapChanged(false);
+        menu.Items.Add(snap);
 
         menu.Items.Add(Stub("Settings"));
 

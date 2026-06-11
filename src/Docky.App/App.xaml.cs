@@ -52,17 +52,24 @@ public partial class App : Application
 
         var store = new ConfigStore(Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Docky"));
+        var appConfig = store.LoadAppConfig();
 
         // Single dock until T1.7; extra dock files are preserved but not shown yet.
         var docks = store.LoadDocks();
         var dockConfig = docks.Count > 0 ? docks[0] : CreateDefaultDock(store);
 
-        _dockWindow = new DockWindow(dockConfig, store.SaveDock);
+        _dockWindow = new DockWindow(dockConfig, store.SaveDock, () => appConfig.SnapToEdges);
         _dockWindow.Show();
 
         _trayIcon = new Tray.TrayIconHost(
             onEditModeChanged: enabled => _dockWindow?.SetEditMode(enabled),
-            onPauseChanged: SetPaused);
+            onPauseChanged: SetPaused,
+            snapToEdges: appConfig.SnapToEdges,
+            onSnapChanged: enabled =>
+            {
+                appConfig.SnapToEdges = enabled;
+                store.SaveAppConfig(appConfig);
+            });
     }
 
     protected override void OnExit(ExitEventArgs e)

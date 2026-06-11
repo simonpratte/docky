@@ -16,8 +16,8 @@ Pick the first `[ ]` task whose dependencies are all `[x]`. One `[~]` at a time.
 - [x] **T1.1** Items render and launch (apps) *(deps: CP-A)* — done 2026-06-11 (user: icons crisp, hover smooth; border AA noted → tweak + M2 styling)
 - [x] **T1.2** All item types + context menu *(deps: T1.1)* — done 2026-06-11 (user confirmed menu behavior after 2 dismiss fixes)
 - [~] **T1.3** Add items by drag-and-drop and paste *(deps: T1.2)* — started 2026-06-11
-- [~] **T1.4** Edit mode, reorder, dividers *(deps: T1.1)* — started 2026-06-11
-- [ ] **T1.5** Dock positioning, multi-monitor, snapping *(deps: T1.4)*
+- [x] **T1.4** Edit mode, reorder, dividers *(deps: T1.1)* — done 2026-06-11 (user confirmed reorder, drag-off remove, "+", locked, tray indicator)
+- [x] **T1.5** Dock positioning, multi-monitor, snapping *(deps: T1.4)* — done 2026-06-11 (restart + unplug/replug verified live on 2 monitors; snap drag = user spot-check)
 - [ ] **T1.6** Sizing modes and alignment *(deps: T1.4)* — resolves SPEC open decision (overflow)
 - [ ] **T1.7** Multiple docks *(deps: T1.5, T1.6)*
 - [ ] **T1.8** Per-monitor DPI pass *(deps: T1.7)*
@@ -65,6 +65,15 @@ Record here any choice the spec left open, with date and rationale. Update SPEC.
 
 ## Session log
 Newest entry on top. Format: `### YYYY-MM-DD — <agent/session>` then bullets: tasks touched, surprises, handoff notes.
+
+### 2026-06-11 — T1.5 positioning, multi-monitor, snapping
+- T1.5 code complete + verified. `Docky.Interop.Monitors` (EnumDisplayMonitors/GetMonitorInfoW, verified on learn.microsoft.com; `[UnmanagedCallersOnly]` callback + GCHandle for results). `DockConfig.Monitor` (device name; null = legacy absolute → adopted on first load, no schema bump needed since the field defaults). `AppConfig.SnapToEdges` (default on, tray menu toggle). `SnapSolver` in Core = pure snap geometry (work-area edges + horizontal center + other-dock abut/align), 7 unit tests.
+- Displacement model: home monitor missing → park on primary but **suppress config sync** so the stored home survives; restore on `SystemEvents.DisplaySettingsChanged`; an explicit user DragMove clears displacement and re-homes. Programmatic moves re-home via the existing 500ms debounce.
+- Snap only engages during a background DragMove, detected as `IsMouseCaptured && Mouse.LeftButton == Pressed` (item drags capture the element, not the window).
+- **Verified robotically on real 2-monitor setup** (DISPLAY1 2560×1440 primary, DISPLAY2 1920×1080): legacy config adoption ✓; MoveWindow to DISPLAY2 re-homes config (left=420 relative) ✓; restart returns to (-1500,900) on DISPLAY2 ✓; `DisplaySwitch /internal` parks dock at primary (420,900) with home config intact ✓; `/extend` restores to DISPLAY2 live ✓; errors.log clean throughout. Dock restored to user's original spot afterwards.
+- User to verify: drag dock near a screen edge in edit mode (should snap flush within ~12px), then tray → "Snap to edges" off and confirm it stops.
+- Gotcha for future agents: `$pid` is read-only in PowerShell; robotic window scripts live at `%TEMP%\DockFinder.cs` (re-`Add-Type -Path` each call).
+- Next: T1.6 (sizing modes + overflow decision).
 
 ### 2026-06-11 — post-T1.4 UX fixes: tray edit indicator, app icon, accent
 - **Tray icon root cause (two crashes' worth):** H.NotifyIcon 2.3.2's `IconSource` only converts URI-backed images — `RenderTargetBitmap` throws `NotImplementedException`, memory-stream `BitmapFrame` throws `UriFormatException` (silently, post-handler). Fix: set `TaskbarIcon.Icon` (`System.Drawing.Icon`, transitively available via H.GeneratedIcons.System.Drawing) — bypasses the conversion entirely. Edit icon = app icon + accent badge, wrapped in an in-memory single-PNG-entry ICO (verified `System.Drawing.Icon` parses PNG entries fine on net8).

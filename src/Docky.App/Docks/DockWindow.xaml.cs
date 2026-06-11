@@ -8,6 +8,7 @@ using System.Windows.Threading;
 using Docky.App.Icons;
 using Docky.Core.Configuration;
 using Docky.Core.Items;
+using Docky.Core.Layout;
 using Docky.Interop;
 using Microsoft.Win32;
 
@@ -24,14 +25,19 @@ public partial class DockWindow : Window
     private const double AddButtonWidth = 36;
     private const double DragStartThreshold = 4;
     private const double RemoveDistance = 24;
+    private const double SnapThreshold = 12;
 
     private readonly DockConfig _config;
     private readonly Action<DockConfig> _save;
+    private readonly Func<bool> _snapEnabled;
     private readonly DispatcherTimer _positionSaveTimer;
     private readonly ObservableCollection<DockItemViewModel> _items;
 
     private bool _globalEditMode;
     private bool _editMode;
+    private bool _displaced;        // home monitor absent; parked on primary until it returns
+    private bool _applyingPosition; // programmatic placement in progress
+    private bool _snapping;         // re-entrancy guard: snapping moves the window
 
     private DockItemViewModel? _dragItem;
     private FrameworkElement? _dragElement;
@@ -40,18 +46,18 @@ public partial class DockWindow : Window
     private bool _dragging;
     private bool _removePending;
 
-    public DockWindow(DockConfig config, Action<DockConfig> save)
+    public DockWindow(DockConfig config, Action<DockConfig> save, Func<bool> snapEnabled)
     {
         InitializeComponent();
         _config = config;
         _save = save;
-        Left = config.Left;
-        Top = config.Top;
+        _snapEnabled = snapEnabled;
 
         _items = new ObservableCollection<DockItemViewModel>(
             config.Items.Select(item => new DockItemViewModel(item, config.IconSize)));
         ItemsHost.ItemsSource = _items;
         RecomputeSize();
+        ApplyStoredPosition();
         Loaded += OnLoadedLoadIcons;
 
         // Persist position no matter how the window was moved, debounced to one write per move.
@@ -59,16 +65,143 @@ public partial class DockWindow : Window
         _positionSaveTimer.Tick += (_, _) =>
         {
             _positionSaveTimer.Stop();
-            _config.Left = Left;
-            _config.Top = Top;
+            if (_displaced)
+            {
+                return; // exiled to the primary: keep the stored home for the replug restore
+            }
+            SyncConfigPosition();
             _save(_config);
         };
         LocationChanged += (_, _) =>
         {
+            if (_applyingPosition)
+            {
+                return;
+            }
+            TrySnap();
             _positionSaveTimer.Stop();
             _positionSaveTimer.Start();
         };
+
+        SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+        Closed += (_, _) => SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
     }
+
+    // ---- Positioning: monitor-relative storage, snapping, display changes (FR-2, FR-3) ----
+
+    private double DpiScale => VisualTreeHelper.GetDpi(this).DpiScaleX;
+
+    /// <summary>Places the window from config: on its home monitor if present, else primary.</summary>
+    private void ApplyStoredPosition()
+    {
+        var monitors = MonitorLayout.GetAll(DpiScale);
+        _applyingPosition = true;
+        try
+        {
+            if (monitors.Count == 0)
+            {
+                // Headless transition (RDP, sleep): keep raw values, fixed on next display change.
+                Left = _config.Left;
+                Top = _config.Top;
+                return;
+            }
+
+            if (_config.Monitor is null)
+            {
+                // Legacy absolute position (pre-T1.5): adopt whichever monitor it is on.
+                var adopted = MonitorLayout.Containing(
+                    monitors, new Point(_config.Left + Width / 2, _config.Top + Height / 2));
+                _config.Monitor = adopted.Device;
+                _config.Left -= adopted.WorkArea.X;
+                _config.Top -= adopted.WorkArea.Y;
+                _save(_config);
+            }
+
+            var home = MonitorLayout.ByDevice(monitors, _config.Monitor);
+            _displaced = home is null;
+            var area = (home ?? MonitorLayout.Primary(monitors)).WorkArea;
+            Left = Clamp(area.X + _config.Left, area.X, area.Right - Width);
+            Top = Clamp(area.Y + _config.Top, area.Y, area.Bottom - Height);
+        }
+        finally
+        {
+            _applyingPosition = false;
+        }
+    }
+
+    /// <summary>Re-homes the config to wherever the window sits now.</summary>
+    private void SyncConfigPosition()
+    {
+        var monitors = MonitorLayout.GetAll(DpiScale);
+        if (monitors.Count == 0)
+        {
+            return;
+        }
+
+        var monitor = MonitorLayout.Containing(monitors, new Point(Left + Width / 2, Top + Height / 2));
+        _config.Monitor = monitor.Device;
+        _config.Left = Left - monitor.WorkArea.X;
+        _config.Top = Top - monitor.WorkArea.Y;
+    }
+
+    private void TrySnap()
+    {
+        // Only during a background DragMove: the window itself holds mouse capture then.
+        // Item drags capture their element; programmatic moves hold no capture at all.
+        if (_snapping || !_snapEnabled() || !IsMouseCaptured
+            || Mouse.LeftButton != MouseButtonState.Pressed)
+        {
+            return;
+        }
+
+        var monitors = MonitorLayout.GetAll(DpiScale);
+        if (monitors.Count == 0)
+        {
+            return;
+        }
+
+        var area = MonitorLayout.Containing(monitors, new Point(Left + Width / 2, Top + Height / 2)).WorkArea;
+        var (left, top) = SnapSolver.Snap(
+            new RectD(Left, Top, Width, Height),
+            new RectD(area.X, area.Y, area.Width, area.Height),
+            [], // other docks become snap targets in T1.7
+            SnapThreshold);
+        if (left == Left && top == Top)
+        {
+            return;
+        }
+
+        _snapping = true;
+        try
+        {
+            Left = left;
+            Top = top;
+        }
+        finally
+        {
+            _snapping = false;
+        }
+    }
+
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e) =>
+        Dispatcher.BeginInvoke(() =>
+        {
+            // Flush any pending user move first so it isn't lost, then re-resolve the home
+            // monitor: restores docks when their monitor returns, parks them when it left.
+            if (_positionSaveTimer.IsEnabled)
+            {
+                _positionSaveTimer.Stop();
+                if (!_displaced)
+                {
+                    SyncConfigPosition();
+                    _save(_config);
+                }
+            }
+            ApplyStoredPosition();
+        });
+
+    private static double Clamp(double value, double min, double max) =>
+        Math.Max(min, Math.Min(value, Math.Max(min, max)));
 
     public void SetEditMode(bool globalEditMode)
     {
@@ -488,7 +621,13 @@ public partial class DockWindow : Window
         base.OnMouseLeftButtonDown(e);
         if (_editMode && !e.Handled)
         {
-            DragMove();
+            DragMove(); // returns on release
+            // The user explicitly placed the dock: it now lives here, even if it had been
+            // parked away from a missing home monitor.
+            _displaced = false;
+            _positionSaveTimer.Stop();
+            SyncConfigPosition();
+            _save(_config);
         }
     }
 

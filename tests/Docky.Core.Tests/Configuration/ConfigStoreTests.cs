@@ -18,16 +18,42 @@ public sealed class ConfigStoreTests : IDisposable
     public void SaveDock_ThenLoad_RoundTripsAllFields()
     {
         var store = new ConfigStore(_root);
-        var dock = new DockConfig { Name = "Left dock", Left = 12.5, Top = 1292 };
+        var dock = new DockConfig { Name = "Left dock", Monitor = @"\\.\DISPLAY2", Left = 12.5, Top = 1292 };
 
         store.SaveDock(dock);
         var loaded = Assert.Single(new ConfigStore(_root).LoadDocks());
 
         Assert.Equal(dock.Id, loaded.Id);
         Assert.Equal(dock.Name, loaded.Name);
+        Assert.Equal(dock.Monitor, loaded.Monitor);
         Assert.Equal(dock.Left, loaded.Left);
         Assert.Equal(dock.Top, loaded.Top);
         Assert.Equal(ConfigMigrations.CurrentVersion, loaded.SchemaVersion);
+    }
+
+    [Fact]
+    public void DockConfig_WithoutMonitorField_LoadsAsNull_ForLegacyAdoption()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, "docks"));
+        File.WriteAllText(
+            Path.Combine(_root, "docks", "legacy.json"),
+            """{ "schemaVersion": 1, "id": "7e57d004-2b97-0e7a-b45f-5387367791cd", "left": 100, "top": 200 }""");
+
+        var loaded = Assert.Single(new ConfigStore(_root).LoadDocks());
+
+        Assert.Null(loaded.Monitor);
+        Assert.Equal(100, loaded.Left);
+    }
+
+    [Fact]
+    public void AppConfig_SnapToEdges_DefaultsOn_AndRoundTrips()
+    {
+        var store = new ConfigStore(_root);
+
+        Assert.True(store.LoadAppConfig().SnapToEdges); // no file yet: default
+
+        store.SaveAppConfig(new AppConfig { SnapToEdges = false });
+        Assert.False(new ConfigStore(_root).LoadAppConfig().SnapToEdges);
     }
 
     [Fact]
