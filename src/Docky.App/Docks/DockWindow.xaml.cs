@@ -107,6 +107,11 @@ public partial class DockWindow : Window
             return;
         }
 
+        // Foreground the dock first (explicit SetForegroundWindow works despite WS_EX_NOACTIVATE);
+        // without this the menu never dismisses on outside clicks, with activation-after-open it
+        // insta-closes. Focus moving on right-click is normal menu behavior.
+        WindowStyling.ActivateWindow(new WindowInteropHelper(this).Handle);
+
         var menu = BuildItemMenu(vm);
         menu.PlacementTarget = element;
         menu.IsOpen = true;
@@ -116,16 +121,6 @@ public partial class DockWindow : Window
     private ContextMenu BuildItemMenu(DockItemViewModel vm)
     {
         var menu = new ContextMenu();
-
-        // The dock window never activates, so the menu's popup must take foreground itself;
-        // otherwise clicks on other apps/the desktop don't dismiss it.
-        menu.Opened += static (sender, _) =>
-        {
-            if (sender is ContextMenu m && PresentationSource.FromVisual(m) is HwndSource source)
-            {
-                WindowStyling.ActivateWindow(source.Handle);
-            }
-        };
         AddMenuItem(menu, "Open", () => DockItemLauncher.Launch(vm.Model));
         if (vm.Model.Type == DockItemType.App)
         {
