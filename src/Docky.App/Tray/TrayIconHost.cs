@@ -10,24 +10,30 @@ public sealed class TrayIconHost : IDisposable
 {
     private readonly TaskbarIcon _icon;
 
-    public TrayIconHost(Action<bool> onPauseChanged)
+    public TrayIconHost(Action<bool> onEditModeChanged, Action<bool> onPauseChanged)
     {
         _icon = new TaskbarIcon
         {
             ToolTipText = "Docky",
             IconSource = BitmapFrame.Create(new Uri("pack://application:,,,/assets/docky.ico")),
-            ContextMenu = BuildMenu(onPauseChanged),
+            ContextMenu = BuildMenu(onEditModeChanged, onPauseChanged),
         };
         _icon.ForceCreate();
     }
 
     public void Dispose() => _icon.Dispose();
 
-    private static ContextMenu BuildMenu(Action<bool> onPauseChanged)
+    private static ContextMenu BuildMenu(Action<bool> onEditModeChanged, Action<bool> onPauseChanged)
     {
         var menu = new ContextMenu();
         menu.Items.Add(Stub("New dock"));
-        menu.Items.Add(Stub("Edit mode"));
+
+        // Temporary: toggles dock move mode until full edit mode lands (T1.4).
+        var editMode = new MenuItem { Header = "Edit mode", IsCheckable = true };
+        editMode.Checked += (_, _) => onEditModeChanged(true);
+        editMode.Unchecked += (_, _) => onEditModeChanged(false);
+        menu.Items.Add(editMode);
+
         menu.Items.Add(Stub("Settings"));
 
         var pause = new MenuItem { Header = "Pause Docky", IsCheckable = true };

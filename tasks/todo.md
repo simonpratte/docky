@@ -8,9 +8,9 @@ Pick the first `[ ]` task whose dependencies are all `[x]`. One `[~]` at a time.
 ## Phase 0 — Skeleton
 - [x] **T0.1** Solution scaffold *(deps: —)* — done 2026-06-11
 - [x] **T0.2** Tray-only application shell *(deps: T0.1)* — done 2026-06-11 (Exit confirmed by user)
-- [~] **T0.3** Dock window shell *(deps: T0.2)* — started 2026-06-11
-- [ ] **T0.4** Config store + persisted dock position *(deps: T0.3)*
-- [ ] **CP-A** Phase 0 checkpoint — fresh-profile verification *(deps: T0.4)*
+- [x] **T0.3** Dock window shell *(deps: T0.2)* — done 2026-06-11 (visuals + Pause confirmed by user)
+- [x] **T0.4** Config store + persisted dock position *(deps: T0.3)* — done 2026-06-11
+- [x] **CP-A** Phase 0 checkpoint — fresh-profile verification *(deps: T0.4)* — passed 2026-06-11
 
 ## Phase 1 — Launcher
 - [ ] **T1.1** Items render and launch (apps) *(deps: CP-A)*
@@ -64,6 +64,14 @@ Record here any choice the spec left open, with date and rationale. Update SPEC.
 
 ## Session log
 Newest entry on top. Format: `### YYYY-MM-DD — <agent/session>` then bullets: tasks touched, surprises, handoff notes.
+
+### 2026-06-11 — T0.4 config store + CP-A (Phase 0 complete)
+- T0.4 done: Docky.Core/Configuration (DockConfig, AppConfig, ConfigStore, ConfigMigrations). Atomic writes (tmp+File.Move overwrite), corrupt→.bak+defaults, migration dispatch with injectable steps (no real migrations yet, current=1). 9 unit tests.
+- DockWindow persists position on LocationChanged (500ms debounce) — covers any move source, not just DragMove. Tray "Edit mode" item now toggles temporary move mode (drag dock background; replaced properly in T1.4).
+- App loads first dock file only until T1.7 (extra files preserved, not shown).
+- Verified live: fresh profile creates bottom-center dock json; external MoveWindow → json updates; restart restores (200,300); truncated json → .bak + new default dock, no crash; CP-A fresh-profile cycle 1/1/1/1.
+- Note: corruption test wiped the dock's position config (by design); current %APPDATA% dock is a fresh default.
+- Next: T1.1 (items render and launch — first end-to-end launch slice).
 
 ### 2026-06-11 — T0.3 dock window shell
 - T0.3 code complete: DockWindow (borderless, transparent, themed via Theming/Theme.xaml), WS_EX_TOOLWINDOW + WS_EX_NOACTIVATE applied via new Docky.Interop.WindowStyling (LibraryImport; AllowUnsafeBlocks enabled on Interop project only — required by SYSLIB1062). Tray Pause wired to dock visibility.

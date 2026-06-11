@@ -1,0 +1,93 @@
+using Docky.Core.Configuration;
+
+namespace Docky.Core.Tests.Configuration;
+
+public sealed class ConfigStoreTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "DockyTests", Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_root))
+        {
+            Directory.Delete(_root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void SaveDock_ThenLoad_RoundTripsAllFields()
+    {
+        var store = new ConfigStore(_root);
+        var dock = new DockConfig { Name = "Left dock", Left = 12.5, Top = 1292 };
+
+        store.SaveDock(dock);
+        var loaded = Assert.Single(new ConfigStore(_root).LoadDocks());
+
+        Assert.Equal(dock.Id, loaded.Id);
+        Assert.Equal(dock.Name, loaded.Name);
+        Assert.Equal(dock.Left, loaded.Left);
+        Assert.Equal(dock.Top, loaded.Top);
+        Assert.Equal(ConfigMigrations.CurrentVersion, loaded.SchemaVersion);
+    }
+
+    [Fact]
+    public void LoadDocks_FreshDirectory_ReturnsEmpty()
+    {
+        Assert.Empty(new ConfigStore(_root).LoadDocks());
+    }
+
+    [Fact]
+    public void LoadDocks_CorruptFile_BacksItUpAndSkipsIt()
+    {
+        var store = new ConfigStore(_root);
+        var corrupt = Path.Combine(_root, "docks", "broken.json");
+        File.WriteAllText(corrupt, """{ "schemaVersion": 1, "name": "trunc""");
+
+        var docks = store.LoadDocks();
+
+        Assert.Empty(docks);
+        Assert.False(File.Exists(corrupt));
+        Assert.True(File.Exists(corrupt + ".bak"));
+    }
+
+    [Fact]
+    public void LoadAppConfig_CorruptFile_ReturnsDefaultsAndBacksUp()
+    {
+        var store = new ConfigStore(_root);
+        var path = Path.Combine(_root, "config.json");
+        File.WriteAllText(path, "not json at all");
+
+        var config = store.LoadAppConfig();
+
+        Assert.Equal(ConfigMigrations.CurrentVersion, config.SchemaVersion);
+        Assert.True(File.Exists(path + ".bak"));
+    }
+
+    [Fact]
+    public void SaveDock_Twice_KeepsLatestAndLeavesNoTempFiles()
+    {
+        var store = new ConfigStore(_root);
+        var dock = new DockConfig { Left = 100 };
+
+        store.SaveDock(dock);
+        dock.Left = 999;
+        store.SaveDock(dock);
+
+        var loaded = Assert.Single(store.LoadDocks());
+        Assert.Equal(999, loaded.Left);
+        Assert.Empty(Directory.GetFiles(Path.Combine(_root, "docks"), "*.tmp"));
+    }
+
+    [Fact]
+    public void LoadDocks_OlderSchemaVersion_IsMigratedToCurrent()
+    {
+        var store = new ConfigStore(_root);
+        var path = Path.Combine(_root, "docks", "old.json");
+        File.WriteAllText(path, """{ "schemaVersion": 0, "id": "7e57ab1e-0000-0000-0000-000000000001", "name": "Old", "left": 5, "top": 6 }""");
+
+        var loaded = Assert.Single(store.LoadDocks());
+
+        Assert.Equal("Old", loaded.Name);
+        Assert.Equal(ConfigMigrations.CurrentVersion, loaded.SchemaVersion);
+    }
+}

@@ -1,19 +1,57 @@
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Threading;
+using Docky.Core.Configuration;
 using Docky.Interop;
 
 namespace Docky.App.Docks;
 
 public partial class DockWindow : Window
 {
-    public DockWindow()
+    private readonly DockConfig _config;
+    private readonly Action<DockConfig> _save;
+    private readonly DispatcherTimer _positionSaveTimer;
+    private bool _moveMode;
+
+    public DockWindow(DockConfig config, Action<DockConfig> save)
     {
         InitializeComponent();
+        _config = config;
+        _save = save;
+        Left = config.Left;
+        Top = config.Top;
 
-        // Hardcoded bottom-center position until the config store lands (T0.4).
-        var workArea = SystemParameters.WorkArea;
-        Left = workArea.Left + (workArea.Width - Width) / 2;
-        Top = workArea.Bottom - Height - 16;
+        // Persist position no matter how the window was moved, debounced to one write per move.
+        _positionSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        _positionSaveTimer.Tick += (_, _) =>
+        {
+            _positionSaveTimer.Stop();
+            _config.Left = Left;
+            _config.Top = Top;
+            _save(_config);
+        };
+        LocationChanged += (_, _) =>
+        {
+            _positionSaveTimer.Stop();
+            _positionSaveTimer.Start();
+        };
+    }
+
+    /// <summary>Temporary move mode until real edit mode lands (T1.4): drag anywhere on the dock to reposition.</summary>
+    public void SetMoveMode(bool enabled)
+    {
+        _moveMode = enabled;
+        Cursor = enabled ? Cursors.SizeAll : null;
+    }
+
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+    {
+        base.OnMouseLeftButtonDown(e);
+        if (_moveMode)
+        {
+            DragMove();
+        }
     }
 
     protected override void OnSourceInitialized(EventArgs e)
