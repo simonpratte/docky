@@ -8,6 +8,12 @@ public static class WindowMessages
     /// <summary>Sent during a modal move loop; lParam points to the proposed RECT in screen pixels.</summary>
     public const int WmMoving = 0x0216;
 
+    /// <summary>Sent once when a modal move/size loop begins.</summary>
+    public const int WmEnterSizeMove = 0x0231;
+
+    /// <summary>Sent once when a modal move/size loop ends.</summary>
+    public const int WmExitSizeMove = 0x0232;
+
     public static (int Left, int Top, int Right, int Bottom) ReadRect(nint lParam)
     {
         var rect = Marshal.PtrToStructure<RECT>(lParam);

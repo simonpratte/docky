@@ -37,6 +37,7 @@ public partial class DockWindow : Window
     private bool _editMode;
     private bool _displaced;        // home monitor absent; parked on primary until it returns
     private bool _applyingPosition; // programmatic placement in progress
+    private (double X, double Y)? _moveGrabOffset; // cursor minus window origin (px) during a move loop
 
     private DockItemViewModel? _dragItem;
     private FrameworkElement? _dragElement;
@@ -150,13 +151,37 @@ public partial class DockWindow : Window
     /// </summary>
     private nint OnWindowMessage(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled)
     {
-        if (msg != WindowMessages.WmMoving || !_snapEnabled())
+        switch (msg)
         {
-            return 0;
+            // Anchor the drag to the cursor: the move loop bases each proposal on the
+            // PREVIOUS (snapped) position, so snapping the proposal directly makes the
+            // window inescapably sticky under slow mouse movement. Snapping the rect the
+            // cursor actually implies keeps the threshold symmetric for snap and unsnap.
+            case WindowMessages.WmEnterSizeMove:
+            {
+                var (cursorX, cursorY) = NativeCursor.GetPosition();
+                _moveGrabOffset = (cursorX - Left * DpiScale, cursorY - Top * DpiScale);
+                return 0;
+            }
+            case WindowMessages.WmExitSizeMove:
+                _moveGrabOffset = null;
+                return 0;
+            case WindowMessages.WmMoving when _snapEnabled():
+                break;
+            default:
+                return 0;
         }
 
         var (left, top, right, bottom) = WindowMessages.ReadRect(lParam);
-        var center = new Point((left + right) / 2.0, (top + bottom) / 2.0);
+        double candidateLeft = left, candidateTop = top;
+        if (_moveGrabOffset is { } grab)
+        {
+            var (cursorX, cursorY) = NativeCursor.GetPosition();
+            candidateLeft = cursorX - grab.X;
+            candidateTop = cursorY - grab.Y;
+        }
+
+        var center = new Point(candidateLeft + (right - left) / 2.0, candidateTop + (bottom - top) / 2.0);
         var monitors = Monitors.GetAll();
         if (monitors.Count == 0)
         {
@@ -168,7 +193,7 @@ public partial class DockWindow : Window
 
         var work = monitor.WorkArea;
         var (snappedLeft, snappedTop) = SnapSolver.Snap(
-            new RectD(left, top, right - left, bottom - top),
+            new RectD(candidateLeft, candidateTop, right - left, bottom - top),
             new RectD(work.Left, work.Top, work.Width, work.Height),
             [], // other docks become snap targets in T1.7
             SnapThreshold * DpiScale);

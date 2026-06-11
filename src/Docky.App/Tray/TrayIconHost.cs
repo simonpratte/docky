@@ -50,9 +50,10 @@ public sealed class TrayIconHost : IDisposable
                 _editModeItem.IsChecked = !_editModeItem.IsChecked;
             }
         };
-        // Foreground the tray's message window BEFORE the context menu opens, or the first
-        // open loses focus arbitration and instantly dismisses (same fix as the dock menus).
-        _icon.TrayRightMouseDown += (_, _) => WindowStyling.ActivateWindow(_icon.TrayIcon.WindowHandle);
+        // Let the shell draw the tooltip. H.NotifyIcon's custom tooltip is a WPF popup that
+        // Windows requests ~1s into a hover (NIN_POPUPOPEN) — opening it steals capture from
+        // an open context menu and dismisses it.
+        _icon.TrayIcon.UseStandardTooltip = true;
         _icon.ForceCreate();
     }
 
