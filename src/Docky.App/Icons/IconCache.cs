@@ -15,8 +15,14 @@ public static class IconCache
 {
     private static readonly ConcurrentDictionary<string, ImageSource?> Cache = new();
 
+    // Shell icons only exist at standard sizes; asking for an in-between size yields an
+    // upscaled (jagged) bitmap. Always fetch the next standard size up and let WPF's
+    // HighQuality scaler downsample — downscaling antialiases, upscaling aliases.
+    private static readonly int[] StandardSizes = [16, 24, 32, 48, 64, 96, 128, 256];
+
     public static async Task<ImageSource?> GetAsync(DockItem item, int sizePx)
     {
+        sizePx = StandardSizes.FirstOrDefault(s => s >= sizePx, 256);
         var path = string.IsNullOrEmpty(item.CustomIconPath) ? item.Target : item.CustomIconPath;
         var key = $"{sizePx}|{path}";
         if (Cache.TryGetValue(key, out var cached))
