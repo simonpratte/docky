@@ -7,8 +7,8 @@ Pick the first `[ ]` task whose dependencies are all `[x]`. One `[~]` at a time.
 
 ## Phase 0 — Skeleton
 - [x] **T0.1** Solution scaffold *(deps: —)* — done 2026-06-11
-- [~] **T0.2** Tray-only application shell *(deps: T0.1)* — started 2026-06-11
-- [ ] **T0.3** Dock window shell *(deps: T0.2)*
+- [x] **T0.2** Tray-only application shell *(deps: T0.1)* — done 2026-06-11 (Exit confirmed by user)
+- [~] **T0.3** Dock window shell *(deps: T0.2)* — started 2026-06-11
 - [ ] **T0.4** Config store + persisted dock position *(deps: T0.3)*
 - [ ] **CP-A** Phase 0 checkpoint — fresh-profile verification *(deps: T0.4)*
 
@@ -64,6 +64,13 @@ Record here any choice the spec left open, with date and rationale. Update SPEC.
 
 ## Session log
 Newest entry on top. Format: `### YYYY-MM-DD — <agent/session>` then bullets: tasks touched, surprises, handoff notes.
+
+### 2026-06-11 — T0.3 dock window shell
+- T0.3 code complete: DockWindow (borderless, transparent, themed via Theming/Theme.xaml), WS_EX_TOOLWINDOW + WS_EX_NOACTIVATE applied via new Docky.Interop.WindowStyling (LibraryImport; AllowUnsafeBlocks enabled on Interop project only — required by SYSLIB1062). Tray Pause wired to dock visibility.
+- **Added beyond plan scope (justified):** OnStateChanged guard restoring WindowState.Normal — discovered that programmatic minimize (Win+M, "minimize all" tools, and the CC screenshot sandbox) parks borderless docks as a 160×28 sliver. Docks now refuse to minimize.
+- Verified programmatically: rect bottom-center (1020,1292)-(1540,1376) on 2560×1440 primary, ToolWindow+NoActivate flags set, SW_MINIMIZE bounces (stays Normal, rect unchanged), SendInput click on dock leaves foreground window unchanged (no focus steal).
+- **Sandbox note for future agents:** computer-use screenshots HIDE (minimize) non-allowlisted windows — the dock will never appear in agent screenshots and used to get stuck minimized before the guard. Don't chase that ghost; verify visuals via the user.
+- Pending user confirmation: dock visible & styled over wallpaper; Pause/unpause via tray menu.
 
 ### 2026-06-11 — T0.2 tray-only shell
 - T0.2 code complete: TrayIconHost (H.NotifyIcon.Wpf), single-instance mutex, ShutdownMode=OnExplicitShutdown, MainWindow removed, placeholder assets/docky.ico (dark bar + 3 teal dots), menu stubs disabled until their tasks land.

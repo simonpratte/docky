@@ -10,26 +10,31 @@ public sealed class TrayIconHost : IDisposable
 {
     private readonly TaskbarIcon _icon;
 
-    public TrayIconHost()
+    public TrayIconHost(Action<bool> onPauseChanged)
     {
         _icon = new TaskbarIcon
         {
             ToolTipText = "Docky",
             IconSource = BitmapFrame.Create(new Uri("pack://application:,,,/assets/docky.ico")),
-            ContextMenu = BuildMenu(),
+            ContextMenu = BuildMenu(onPauseChanged),
         };
         _icon.ForceCreate();
     }
 
     public void Dispose() => _icon.Dispose();
 
-    private static ContextMenu BuildMenu()
+    private static ContextMenu BuildMenu(Action<bool> onPauseChanged)
     {
         var menu = new ContextMenu();
         menu.Items.Add(Stub("New dock"));
         menu.Items.Add(Stub("Edit mode"));
         menu.Items.Add(Stub("Settings"));
-        menu.Items.Add(Stub("Pause Docky"));
+
+        var pause = new MenuItem { Header = "Pause Docky", IsCheckable = true };
+        pause.Checked += (_, _) => onPauseChanged(true);
+        pause.Unchecked += (_, _) => onPauseChanged(false);
+        menu.Items.Add(pause);
+
         menu.Items.Add(new Separator());
 
         var exit = new MenuItem { Header = "Exit" };
@@ -38,6 +43,6 @@ public sealed class TrayIconHost : IDisposable
         return menu;
     }
 
-    // Disabled until each command's task wires it up (New dock: T1.7, Edit mode: T1.4, Settings: T2.4, Pause: T0.3).
+    // Disabled until each command's task wires it up (New dock: T1.7, Edit mode: T1.4, Settings: T2.4).
     private static MenuItem Stub(string header) => new() { Header = header, IsEnabled = false };
 }

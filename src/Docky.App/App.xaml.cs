@@ -1,4 +1,5 @@
 using System.Windows;
+using Docky.App.Docks;
 
 namespace Docky.App;
 
@@ -8,6 +9,7 @@ public partial class App : Application
 
     private Mutex? _instanceMutex;
     private Tray.TrayIconHost? _trayIcon;
+    private DockWindow? _dockWindow;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -20,7 +22,11 @@ public partial class App : Application
         }
 
         base.OnStartup(e);
-        _trayIcon = new Tray.TrayIconHost();
+
+        _dockWindow = new DockWindow();
+        _dockWindow.Show();
+
+        _trayIcon = new Tray.TrayIconHost(SetPaused);
     }
 
     protected override void OnExit(ExitEventArgs e)
@@ -32,5 +38,13 @@ public partial class App : Application
             _instanceMutex.Dispose();
         }
         base.OnExit(e);
+    }
+
+    private void SetPaused(bool paused)
+    {
+        if (_dockWindow is not null)
+        {
+            _dockWindow.Visibility = paused ? Visibility.Hidden : Visibility.Visible;
+        }
     }
 }

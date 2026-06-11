@@ -1,0 +1,16 @@
+<Window x:Class="Docky.App.Docks.DockWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Dock"
+        Width="520" Height="84"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        ShowActivated="False">
+    <Border Background="{StaticResource DockSurfaceBrush}"
+            BorderBrush="{StaticResource DockBorderBrush}"
+            BorderThickness="1"
+            CornerRadius="10" />
+</Window>
