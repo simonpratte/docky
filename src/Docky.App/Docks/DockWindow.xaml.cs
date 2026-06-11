@@ -116,6 +116,16 @@ public partial class DockWindow : Window
     private ContextMenu BuildItemMenu(DockItemViewModel vm)
     {
         var menu = new ContextMenu();
+
+        // The dock window never activates, so the menu's popup must take foreground itself;
+        // otherwise clicks on other apps/the desktop don't dismiss it.
+        menu.Opened += static (sender, _) =>
+        {
+            if (sender is ContextMenu m && PresentationSource.FromVisual(m) is HwndSource source)
+            {
+                WindowStyling.ActivateWindow(source.Handle);
+            }
+        };
         AddMenuItem(menu, "Open", () => DockItemLauncher.Launch(vm.Model));
         if (vm.Model.Type == DockItemType.App)
         {
