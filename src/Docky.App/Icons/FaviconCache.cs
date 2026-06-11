@@ -12,7 +12,15 @@ namespace Docky.App.Icons;
 /// </summary>
 public static class FaviconCache
 {
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(8) };
+    // Some hosts (e.g. wikipedia.org) reject requests without a User-Agent.
+    private static readonly HttpClient Http = CreateClient();
+
+    private static HttpClient CreateClient()
+    {
+        var client = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Docky/0.1");
+        return client;
+    }
 
     public static async Task<ImageSource?> GetAsync(string url, int sizePx)
     {
