@@ -55,7 +55,8 @@ Pick the first `[ ]` task whose dependencies are all `[x]`. One `[~]` at a time.
 ## Decisions
 Record here any choice the spec left open, with date and rationale. Update SPEC.md when a decision changes it.
 
-- *(none yet — first expected: T1.6 overflow behavior)*
+- **2026-06-11 (T1.3):** Paste-to-add is exposed via the dock background context menu only; literal Ctrl+V is impossible because dock windows are WS_EX_NOACTIVATE and never hold keyboard focus (FR-27 trade-off). Plan already allowed this ("or via context menu").
+- **2026-06-11 (T1.3):** .lnk files are always classified as App items regardless of link target; ShellExecute launches them correctly either way.
 
 ## Notes / blockers
 *(none)*
@@ -64,6 +65,14 @@ Record here any choice the spec left open, with date and rationale. Update SPEC.
 
 ## Session log
 Newest entry on top. Format: `### YYYY-MM-DD — <agent/session>` then bullets: tasks touched, surprises, handoff notes.
+
+### 2026-06-11 — T1.3 drag-and-drop + paste
+- T1.3 code complete + committed: DockItemFactory.FromString in Core/Items (URL scheme check guards against drive paths parsing as file:// URIs; www. → https; quoted paths unwrapped; .lnk always App — shell launch handles folder-target lnks). IFileSystemProbe injected; 15 unit tests. Dock: AllowDrop + FileDrop/UnicodeText extraction, positional insertion (DropIndexFromPoint rounds to nearest slot boundary), background context menu "Paste item".
+- **Ctrl+V decision:** literal Ctrl+V can't reach a WS_EX_NOACTIVATE window (no keyboard focus); plan's "or via context menu" path implemented instead. Recorded as Decision below.
+- **Fix:** favicon fetches now send User-Agent "Docky/0.1" — wikipedia.org 403s UA-less requests (found when pasted wikipedia item fell back to glyph).
+- Verified robotically: full paste flow (clipboard URL → background menu → Paste item → json has 5th item, url type, favicon cached on restart). Synthetic right-clicks DO work now — the earlier "menus don't open synthetically" mystery was the insta-close bug; corrected in this log.
+- User to verify: real drags (exe from Explorer, folder, browser URL drag), drop-position insertion.
+- Next: T1.4 edit mode/reorder/dividers.
 
 ### 2026-06-11 — T1.2 all item types + context menu
 - T1.2 code complete + committed: FaviconCache (direct https://host/favicon.ico fetch, raw bytes cached per-host in %APPDATA%\Docky\icons, BitmapDecoder best-frame pick, null→themed globe glyph via TargetNullValue); ShellOperations.ShowProperties in Interop (ShellExecuteEx + SEE_MASK_INVOKEIDLIST — Process.Start can't do verbs needing idlists); launcher verbs (runas elevation, explorer /select reveal); per-item context menu built in code (admin entry apps-only, file-location/properties hidden for URLs); middle-click = plain Open; Remove with confirm + live collection update.
