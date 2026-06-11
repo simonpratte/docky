@@ -402,7 +402,7 @@ public partial class DockWindow : Window
             {
                 if (removePending)
                 {
-                    RemoveItem(vm); // has its own confirmation
+                    RemoveItem(vm);
                 }
                 else
                 {
@@ -476,15 +476,10 @@ public partial class DockWindow : Window
         menu.Items.Add(item);
     }
 
+    // No confirmation: a NOACTIVATE owner pushes MessageBox behind other windows, and
+    // re-adding an item is one drag anyway (user call, 2026-06-11).
     private void RemoveItem(DockItemViewModel vm)
     {
-        var prompt = vm.IsDivider ? "Remove this divider?" : $"Remove \"{vm.DisplayName}\" from this dock?";
-        var answer = MessageBox.Show(prompt, "Docky", MessageBoxButton.YesNo, MessageBoxImage.Question);
-        if (answer != MessageBoxResult.Yes)
-        {
-            return;
-        }
-
         _config.Items.Remove(vm.Model);
         _items.Remove(vm);
         _save(_config);
@@ -558,13 +553,13 @@ public partial class DockWindow : Window
         RecomputeSize();
     }
 
-    private void PasteFromClipboard()
+    private void PasteFromClipboard(int index)
     {
         IReadOnlyList<string> raws =
             Clipboard.ContainsFileDropList()
                 ? Clipboard.GetFileDropList().Cast<string>().ToList()
                 : Clipboard.ContainsText() ? [Clipboard.GetText().Trim()] : [];
-        InsertFromStrings(raws, _items.Count);
+        InsertFromStrings(raws, index);
     }
 
     private void OnAddMouseDown(object sender, MouseButtonEventArgs e) => e.Handled = true;
@@ -604,7 +599,7 @@ public partial class DockWindow : Window
             Header = "Paste item",
             IsEnabled = Clipboard.ContainsText() || Clipboard.ContainsFileDropList(),
         };
-        paste.Click += (_, _) => PasteFromClipboard();
+        paste.Click += (_, _) => PasteFromClipboard(insertIndex);
         menu.Items.Add(paste);
 
         menu.Items.Add(new Separator());

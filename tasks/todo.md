@@ -15,7 +15,7 @@ Pick the first `[ ]` task whose dependencies are all `[x]`. One `[~]` at a time.
 ## Phase 1 — Launcher
 - [x] **T1.1** Items render and launch (apps) *(deps: CP-A)* — done 2026-06-11 (user: icons crisp, hover smooth; border AA noted → tweak + M2 styling)
 - [x] **T1.2** All item types + context menu *(deps: T1.1)* — done 2026-06-11 (user confirmed menu behavior after 2 dismiss fixes)
-- [~] **T1.3** Add items by drag-and-drop and paste *(deps: T1.2)* — started 2026-06-11
+- [x] **T1.3** Add items by drag-and-drop and paste *(deps: T1.2)* — done 2026-06-11 (user did the 4 drops + 2 pastes; persistence + tests verified)
 - [x] **T1.4** Edit mode, reorder, dividers *(deps: T1.1)* — done 2026-06-11 (user confirmed reorder, drag-off remove, "+", locked, tray indicator)
 - [x] **T1.5** Dock positioning, multi-monitor, snapping *(deps: T1.4)* — done 2026-06-11 (restart + unplug/replug verified live on 2 monitors; snap drag = user spot-check)
 - [ ] **T1.6** Sizing modes and alignment *(deps: T1.4)* — resolves SPEC open decision (overflow)
@@ -65,6 +65,12 @@ Record here any choice the spec left open, with date and rationale. Update SPEC.
 
 ## Session log
 Newest entry on top. Format: `### YYYY-MM-DD — <agent/session>` then bullets: tasks touched, surprises, handoff notes.
+
+### 2026-06-11 — T1.3 closed + removal/paste UX (user feedback)
+- T1.3 verification completed by user: exe/folder/document/browser-URL drops land at the drop index with correct types and icons; URL + file-path pastes work. Restart persistence and edge-case unit tests (UNC, .lnk, query-string URL) verified robotically. T1.3 → done.
+- **Removal confirmation dropped** (user call): the MessageBox opened BEHIND other windows (NOACTIVATE owner can't foreground its dialogs) and re-adding an item is one drag anyway. Drag-off + context-menu Remove are now instant.
+- **Paste position fixed:** "Paste item" inserted at the end instead of the right-click index — now uses the same insertion index as "Add divider".
+- All Phase 1 tasks through T1.5 now done; next: T1.6 (sizing modes), then T1.7, T1.8, CP-B.
 
 ### 2026-06-11 — T1.5 follow-up fixes (user feedback)
 - **Snapping didn't engage at all (user):** `DragMove()` runs a *native modal move loop* — the WPF window never holds mouse capture and fighting the loop's SetWindowPos from LocationChanged is wrong anyway. Rewrote as a `WM_MOVING` WndProc hook (verified on learn.microsoft.com: 0x0216, RECT in screen px, return TRUE): adjust the proposed rect in-message. Marshalling lives in `Docky.Interop.WindowMessages`; snap math unchanged (SnapSolver, now fed pixels with a DPI-scaled threshold).
