@@ -49,25 +49,6 @@ public static class FaviconCache
             }
         }
 
-        return DecodeBestFrame(bytes, sizePx);
-    }
-
-    private static ImageSource? DecodeBestFrame(byte[] bytes, int sizePx)
-    {
-        try
-        {
-            using var stream = new MemoryStream(bytes);
-            var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
-            var frame = decoder.Frames
-                .OrderBy(f => f.PixelWidth < sizePx ? 1 : 0) // prefer frames we can shrink, not stretch
-                .ThenBy(f => Math.Abs(f.PixelWidth - sizePx))
-                .First();
-            frame.Freeze();
-            return frame;
-        }
-        catch (Exception ex) when (ex is NotSupportedException or FileFormatException or IOException or ArgumentException)
-        {
-            return null;
-        }
+        return IconDecoding.DecodeBestFrame(bytes, sizePx);
     }
 }

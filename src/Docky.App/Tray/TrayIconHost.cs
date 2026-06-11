@@ -10,6 +10,8 @@ public sealed class TrayIconHost : IDisposable
 {
     private readonly TaskbarIcon _icon;
 
+    private MenuItem? _editModeItem;
+
     public TrayIconHost(Action<bool> onEditModeChanged, Action<bool> onPauseChanged)
     {
         _icon = new TaskbarIcon
@@ -18,21 +20,30 @@ public sealed class TrayIconHost : IDisposable
             IconSource = BitmapFrame.Create(new Uri("pack://application:,,,/assets/docky.ico")),
             ContextMenu = BuildMenu(onEditModeChanged, onPauseChanged),
         };
+
+        // Left-clicking the tray icon toggles edit mode (drives the menu checkbox, which fires the callback).
+        _icon.TrayLeftMouseUp += (_, _) =>
+        {
+            if (_editModeItem is not null)
+            {
+                _editModeItem.IsChecked = !_editModeItem.IsChecked;
+            }
+        };
         _icon.ForceCreate();
     }
 
     public void Dispose() => _icon.Dispose();
 
-    private static ContextMenu BuildMenu(Action<bool> onEditModeChanged, Action<bool> onPauseChanged)
+    private ContextMenu BuildMenu(Action<bool> onEditModeChanged, Action<bool> onPauseChanged)
     {
         var menu = new ContextMenu();
         menu.Items.Add(Stub("New dock"));
 
-        // Temporary: toggles dock move mode until full edit mode lands (T1.4).
         var editMode = new MenuItem { Header = "Edit mode", IsCheckable = true };
         editMode.Checked += (_, _) => onEditModeChanged(true);
         editMode.Unchecked += (_, _) => onEditModeChanged(false);
         menu.Items.Add(editMode);
+        _editModeItem = editMode;
 
         menu.Items.Add(Stub("Settings"));
 

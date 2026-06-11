@@ -156,7 +156,7 @@ public partial class DockWindow : Window
         }
 
         var current = _items.IndexOf(_dragItem);
-        var target = SlotIndexFromX(pos.X);
+        var target = ReorderTargetIndex(_dragItem, pos.X);
         if (target != current)
         {
             _items.Move(current, target);
@@ -164,6 +164,32 @@ public partial class DockWindow : Window
             _config.Items.RemoveAt(current);
             _config.Items.Insert(target, model);
         }
+    }
+
+    /// <summary>
+    /// Reorder target for a dragged item: its insertion position among the OTHER items.
+    /// Excluding the dragged item keeps slot boundaries stable during the drag — computing
+    /// against the live layout makes unequal-width swaps (divider vs icon) flicker.
+    /// </summary>
+    private int ReorderTargetIndex(DockItemViewModel dragged, double x)
+    {
+        var cumulative = BorderPx / 2 + ChromePadding;
+        var index = 0;
+        foreach (var vm in _items)
+        {
+            if (vm == dragged)
+            {
+                continue;
+            }
+            var outer = vm.SlotWidth + ItemMargin * 2;
+            if (x < cumulative + outer / 2)
+            {
+                break;
+            }
+            cumulative += outer;
+            index++;
+        }
+        return index;
     }
 
     private void OnItemLeftButtonUp(object sender, MouseButtonEventArgs e)
@@ -404,22 +430,6 @@ public partial class DockWindow : Window
     }
 
     // ---- Layout math (variable slot widths: dividers are narrower than icons) ----
-
-    /// <summary>Slot index under an X coordinate, for live reorder targets. Clamped to existing items.</summary>
-    private int SlotIndexFromX(double x)
-    {
-        var cumulative = BorderPx / 2 + ChromePadding;
-        for (var i = 0; i < _items.Count; i++)
-        {
-            var outer = _items[i].SlotWidth + ItemMargin * 2;
-            if (x < cumulative + outer)
-            {
-                return i;
-            }
-            cumulative += outer;
-        }
-        return Math.Max(0, _items.Count - 1);
-    }
 
     /// <summary>Boundary index (0.._items.Count) nearest to an X coordinate, for insertions.</summary>
     private int InsertionIndexFromX(double x)

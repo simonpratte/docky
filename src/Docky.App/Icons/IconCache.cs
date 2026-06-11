@@ -34,9 +34,43 @@ public static class IconCache
             ? await Task.Run(() => LoadImageFile(path))
             : item.Type == DockItemType.Url
                 ? await FaviconCache.GetAsync(item.Target, sizePx)
-                : await Task.Run(() => LoadShellIcon(path, sizePx));
+                : await Task.Run(() => LoadFileIcon(path, sizePx));
         Cache[key] = icon;
         return icon;
+    }
+
+    private static ImageSource? LoadFileIcon(string path, int sizePx)
+    {
+        // .url internet shortcuts (e.g. Steam games) carry their icon as an IconFile= entry
+        // that IShellItemImageFactory won't resolve — it returns the generic page icon.
+        if (path.EndsWith(".url", StringComparison.OrdinalIgnoreCase)
+            && TryGetUrlShortcutIcon(path, sizePx) is { } shortcutIcon)
+        {
+            return shortcutIcon;
+        }
+        return LoadShellIcon(path, sizePx);
+    }
+
+    private static ImageSource? TryGetUrlShortcutIcon(string path, int sizePx)
+    {
+        try
+        {
+            foreach (var line in File.ReadLines(path))
+            {
+                if (!line.StartsWith("IconFile=", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                var iconPath = line["IconFile=".Length..].Trim();
+                return iconPath.Length > 0 && File.Exists(iconPath)
+                    ? IconDecoding.DecodeBestFrame(File.ReadAllBytes(iconPath), sizePx)
+                    : null;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+        return null;
     }
 
     private static ImageSource? LoadShellIcon(string path, int sizePx)
