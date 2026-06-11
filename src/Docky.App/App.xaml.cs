@@ -13,7 +13,7 @@ public partial class App : Application
 
     private Mutex? _instanceMutex;
     private Tray.TrayIconHost? _trayIcon;
-    private DockWindow? _dockWindow;
+    private DockManager? _docks;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -54,16 +54,12 @@ public partial class App : Application
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Docky"));
         var appConfig = store.LoadAppConfig();
 
-        // Single dock until T1.7; extra dock files are preserved but not shown yet.
-        var docks = store.LoadDocks();
-        var dockConfig = docks.Count > 0 ? docks[0] : CreateDefaultDock(store);
-
-        _dockWindow = new DockWindow(dockConfig, store.SaveDock, () => appConfig.SnapToEdges);
-        _dockWindow.Show();
+        _docks = new DockManager(store, () => appConfig.SnapToEdges);
+        _docks.LoadAll();
 
         _trayIcon = new Tray.TrayIconHost(
-            onEditModeChanged: enabled => _dockWindow?.SetEditMode(enabled),
-            onPauseChanged: SetPaused,
+            onEditModeChanged: enabled => _docks?.SetEditMode(enabled),
+            onPauseChanged: paused => _docks?.SetPaused(paused),
             snapToEdges: appConfig.SnapToEdges,
             onSnapChanged: enabled =>
             {
@@ -99,24 +95,4 @@ public partial class App : Application
         }
     }
 
-    private static DockConfig CreateDefaultDock(ConfigStore store)
-    {
-        var workArea = SystemParameters.WorkArea;
-        var dock = new DockConfig
-        {
-            // Rough empty-dock footprint; real auto-fit centering lands with sizing modes (T1.6).
-            Left = workArea.Left + (workArea.Width - 160) / 2,
-            Top = workArea.Bottom - 74 - 16,
-        };
-        store.SaveDock(dock);
-        return dock;
-    }
-
-    private void SetPaused(bool paused)
-    {
-        if (_dockWindow is not null)
-        {
-            _dockWindow.Visibility = paused ? Visibility.Hidden : Visibility.Visible;
-        }
-    }
 }

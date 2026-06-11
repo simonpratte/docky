@@ -19,7 +19,7 @@ Pick the first `[ ]` task whose dependencies are all `[x]`. One `[~]` at a time.
 - [x] **T1.4** Edit mode, reorder, dividers *(deps: T1.1)* — done 2026-06-11 (user confirmed reorder, drag-off remove, "+", locked, tray indicator)
 - [x] **T1.5** Dock positioning, multi-monitor, snapping *(deps: T1.4)* — done 2026-06-11 (restart + unplug/replug verified live on 2 monitors; snap drag = user spot-check)
 - [x] **T1.6** Sizing modes and alignment *(deps: T1.4)* — done 2026-06-11 (user confirmed sizes + alignment + auto-fit greying)
-- [ ] **T1.7** Multiple docks *(deps: T1.5, T1.6)*
+- [~] **T1.7** Multiple docks *(deps: T1.5, T1.6)* — started 2026-06-11
 - [ ] **T1.8** Per-monitor DPI pass *(deps: T1.7)*
 - [ ] **CP-B** Phase 1 checkpoint — daily-drivable launcher, user starts using it *(deps: T1.3, T1.8)*
 

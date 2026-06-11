@@ -132,6 +132,57 @@ public sealed class ConfigStoreTests : IDisposable
     }
 
     [Fact]
+    public void DeleteDock_ArchivesFileToTrash_AndLoadDocksNoLongerSeesIt()
+    {
+        var store = new ConfigStore(_root);
+        var dock = new DockConfig { Name = "Doomed" };
+        store.SaveDock(dock);
+
+        store.DeleteDock(dock);
+
+        Assert.Empty(store.LoadDocks());
+        Assert.True(File.Exists(Path.Combine(_root, "docks", "trash", $"{dock.Id}.json")));
+    }
+
+    [Fact]
+    public void DeleteDock_SameIdTwice_KeepsBothArchives()
+    {
+        var store = new ConfigStore(_root);
+        var dock = new DockConfig();
+
+        store.SaveDock(dock);
+        store.DeleteDock(dock);
+        store.SaveDock(dock); // recreated (e.g. user re-made it), deleted again
+        store.DeleteDock(dock);
+
+        Assert.Equal(2, Directory.GetFiles(Path.Combine(_root, "docks", "trash"), "*.json").Length);
+    }
+
+    [Fact]
+    public void DeleteDock_FileMissing_IsANoOp()
+    {
+        var store = new ConfigStore(_root);
+
+        store.DeleteDock(new DockConfig()); // never saved
+
+        Assert.False(Directory.Exists(Path.Combine(_root, "docks", "trash")));
+    }
+
+    [Fact]
+    public void LoadDocks_IgnoresTrashedDocks()
+    {
+        var store = new ConfigStore(_root);
+        Directory.CreateDirectory(Path.Combine(_root, "docks", "trash"));
+        File.WriteAllText(
+            Path.Combine(_root, "docks", "trash", "old.json"),
+            """{ "schemaVersion": 1, "name": "Trashed" }""");
+        store.SaveDock(new DockConfig { Name = "Live" });
+
+        var loaded = Assert.Single(store.LoadDocks());
+        Assert.Equal("Live", loaded.Name);
+    }
+
+    [Fact]
     public void LoadDocks_OlderSchemaVersion_IsMigratedToCurrent()
     {
         var store = new ConfigStore(_root);

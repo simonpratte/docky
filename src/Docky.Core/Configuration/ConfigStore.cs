@@ -29,6 +29,7 @@ public sealed class ConfigStore
 
     public string RootDirectory => _root;
     private string DocksDirectory => Path.Combine(_root, "docks");
+    private string TrashDirectory => Path.Combine(DocksDirectory, "trash");
     private string AppConfigPath => Path.Combine(_root, "config.json");
 
     public AppConfig LoadAppConfig() => LoadFile<AppConfig>(AppConfigPath) ?? new AppConfig();
@@ -51,6 +52,27 @@ public sealed class ConfigStore
 
     public void SaveDock(DockConfig dock) =>
         WriteAtomic(Path.Combine(DocksDirectory, $"{dock.Id}.json"), dock);
+
+    /// <summary>
+    /// Archives the dock's file to docks/trash/ instead of hard-deleting it
+    /// (SPEC §13: never lose user docks). Never overwrites an earlier archive.
+    /// </summary>
+    public void DeleteDock(DockConfig dock)
+    {
+        var source = Path.Combine(DocksDirectory, $"{dock.Id}.json");
+        if (!File.Exists(source))
+        {
+            return;
+        }
+
+        Directory.CreateDirectory(TrashDirectory);
+        var target = Path.Combine(TrashDirectory, $"{dock.Id}.json");
+        if (File.Exists(target))
+        {
+            target = Path.Combine(TrashDirectory, $"{dock.Id}.{DateTime.UtcNow:yyyyMMdd-HHmmss-fffffff}.json");
+        }
+        File.Move(source, target);
+    }
 
     private static T? LoadFile<T>(string path) where T : class
     {
