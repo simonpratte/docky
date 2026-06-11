@@ -21,6 +21,18 @@ public sealed class DockConfig
     // Moves into the full per-dock style model in T2.1 (FR-20).
     public double IconSize { get; set; } = 36;
 
+    // Main-axis sizing (FR-4). Cross axis is always content-derived.
+    public DockSizeMode SizeMode { get; set; } = DockSizeMode.AutoFit;
+
+    /// <summary>Main-axis length as a percentage of the home monitor's work area (Percentage mode).</summary>
+    public double SizePercent { get; set; } = 50;
+
+    /// <summary>Main-axis length in DIPs (Fixed mode).</summary>
+    public double FixedWidth { get; set; } = 480;
+
+    /// <summary>Item alignment when the dock is longer than its content (FR-4).</summary>
+    public Layout.RowAlignment Alignment { get; set; } = Layout.RowAlignment.Center;
+
     /// <summary>A locked dock ignores global edit mode (launch-only).</summary>
     public bool Locked { get; set; }
 

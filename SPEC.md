@@ -53,7 +53,7 @@ Docky replaces the cluttered desktop-icons-everywhere workflow and complements (
   - **Percentage:** a percentage of the dock's monitor (e.g., 50% or 100% of screen width for a horizontal dock); recomputed on resolution/DPI change.
   - **Fixed:** an exact pixel length, also adjustable by dragging the dock's edge in edit mode.
 
-  In percentage/fixed modes, items align within the dock (start / center / end / space-between); content that overflows the fixed length scrolls or clips with an overflow indicator (decide in M1). The cross axis always derives from icon size + padding.
+  In percentage/fixed modes, items align within the dock (start / center / end / space-between); content that overflows the fixed length **clips to whole items with a "»" indicator** showing the hidden count on hover (decided 2026-06-11: no scrolling — a desktop surface shouldn't capture wheel input, and partial icons look broken). The cross axis always derives from icon size + padding.
 - **FR-5** Per-monitor DPI aware: docks render crisply at any scale factor and survive DPI changes without restart.
 
 ### 4.2 Items
@@ -228,4 +228,4 @@ dotnet publish src/Docky.App -c Release -r win-x64 `
 
 ---
 
-**Open decisions (resolve during M1):** overflow behavior for percentage/fixed-size docks — scroll vs. clip-with-indicator (FR-4).
+**Open decisions (resolve during M1):** *(none — overflow resolved 2026-06-11: clip whole items + "»" indicator, see FR-4)*

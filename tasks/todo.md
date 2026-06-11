@@ -18,7 +18,7 @@ Pick the first `[ ]` task whose dependencies are all `[x]`. One `[~]` at a time.
 - [x] **T1.3** Add items by drag-and-drop and paste *(deps: T1.2)* — done 2026-06-11 (user did the 4 drops + 2 pastes; persistence + tests verified)
 - [x] **T1.4** Edit mode, reorder, dividers *(deps: T1.1)* — done 2026-06-11 (user confirmed reorder, drag-off remove, "+", locked, tray indicator)
 - [x] **T1.5** Dock positioning, multi-monitor, snapping *(deps: T1.4)* — done 2026-06-11 (restart + unplug/replug verified live on 2 monitors; snap drag = user spot-check)
-- [ ] **T1.6** Sizing modes and alignment *(deps: T1.4)* — resolves SPEC open decision (overflow)
+- [~] **T1.6** Sizing modes and alignment *(deps: T1.4)* — code + robotic ACs done 2026-06-11; user visual pass pending
 - [ ] **T1.7** Multiple docks *(deps: T1.5, T1.6)*
 - [ ] **T1.8** Per-monitor DPI pass *(deps: T1.7)*
 - [ ] **CP-B** Phase 1 checkpoint — daily-drivable launcher, user starts using it *(deps: T1.3, T1.8)*
@@ -57,6 +57,7 @@ Record here any choice the spec left open, with date and rationale. Update SPEC.
 
 - **2026-06-11 (T1.3):** Paste-to-add is exposed via the dock background context menu only; literal Ctrl+V is impossible because dock windows are WS_EX_NOACTIVATE and never hold keyboard focus (FR-27 trade-off). Plan already allowed this ("or via context menu").
 - **2026-06-11 (T1.3):** .lnk files are always classified as App items regardless of link target; ShellExecute launches them correctly either way.
+- **2026-06-11 (T1.6, resolves SPEC open decision):** overflow in percentage/fixed docks = **clip to whole items + "»" indicator** (tooltip shows hidden count). Scroll rejected: a desktop surface shouldn't capture wheel input, partial icons look broken. SPEC.md FR-4/§12 updated.
 
 ## Notes / blockers
 - **User request (2026-06-11):** docks must survive Show Desktop / Win+D (currently the raised desktop covers them; only refocusing an app brings them back). Covered by T2.6 desktop-pinned layering (HWND_BOTTOM reassertion) — treat as a priority within T2.6, and consider whether desktop-pinned should be the default layering.
@@ -65,6 +66,13 @@ Record here any choice the spec left open, with date and rationale. Update SPEC.
 
 ## Session log
 Newest entry on top. Format: `### YYYY-MM-DD — <agent/session>` then bullets: tasks touched, surprises, handoff notes.
+
+### 2026-06-11 — T1.6 sizing modes and alignment
+- T1.6 code complete. `DockConfig`: `SizeMode` (autoFit/percentage/fixed) + `SizePercent` + `FixedWidth` + `Alignment`. `RowLayout.Solve` in Core = pure main-axis math (alignment offsets + whole-item overflow), 9 unit tests; `AlignedRowPanel` consumes it. **All hit math (SlotOrigin/ReorderTargetIndex/InsertionIndexFromX) now runs through the same solver** — left-packed assumptions would break under center/end/spread.
+- Overflow decision resolved + SPEC updated: clip whole items, "»" chip overlaid at the row's right edge, tooltip = hidden count.
+- UI: dock context menu gains Size (Auto-fit / 25·33·50·75·100% / Fixed) and Alignment (Left/Center/Right/Spread, disabled in auto-fit) submenus; entering Fixed seeds FixedWidth with the current width. Edge-drag: 8px invisible grips (SizeWE cursor) on left/right edges, visible only in edit mode + Fixed; left grip anchors the right edge.
+- **Verified robotically:** 50% → exactly 1280px on the 2560 monitor; fixed 700 → 700px, survives restart; 100% spans 2560, re-spans to 1920 on a live resolution change and back, errors.log clean. **Caught & fixed:** the display-change handler's RecomputeSize armed the position-save timer outside the programmatic guard, so a transient resolution change permanently rewrote the stored position (1318→958); now the timer is discarded after programmatic relayout — retested, config survives the cycle.
+- User to verify: Size/Alignment menus, edge-drag resize feel, alignment visuals, "»" indicator when shrinking below content width.
 
 ### 2026-06-11 — T1.3 closed + removal/paste UX (user feedback)
 - T1.3 verification completed by user: exe/folder/document/browser-URL drops land at the drop index with correct types and icons; URL + file-path pastes work. Restart persistence and edge-case unit tests (UNC, .lnk, query-string URL) verified robotically. T1.3 → done.

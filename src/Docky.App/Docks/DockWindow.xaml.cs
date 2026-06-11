@@ -26,6 +26,7 @@ public partial class DockWindow : Window
     private const double DragStartThreshold = 4;
     private const double RemoveDistance = 24;
     private const double SnapThreshold = 30;
+    private const double MinDockWidth = 120;
 
     private readonly DockConfig _config;
     private readonly Action<DockConfig> _save;
@@ -38,6 +39,8 @@ public partial class DockWindow : Window
     private bool _displaced;        // home monitor absent; parked on primary until it returns
     private bool _applyingPosition; // programmatic placement in progress
     private (double X, double Y)? _moveGrabOffset; // cursor minus window origin (px) during a move loop
+    private AlignedRowPanel? _itemsPanel;
+    private (double CursorX, double Left, double Width, bool LeftSide)? _gripDrag;
 
     private DockItemViewModel? _dragItem;
     private FrameworkElement? _dragElement;
@@ -59,6 +62,7 @@ public partial class DockWindow : Window
         RecomputeSize();
         ApplyStoredPosition();
         Loaded += OnLoadedLoadIcons;
+        Loaded += (_, _) => HookItemsPanel();
 
         // Persist position no matter how the window was moved, debounced to one write per move.
         _positionSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
@@ -222,7 +226,11 @@ public partial class DockWindow : Window
                     _save(_config);
                 }
             }
+            RecomputeSize(); // percentage docks re-span their monitor's new resolution
             ApplyStoredPosition();
+            // RecomputeSize's recentering ran outside the _applyingPosition guard and armed
+            // the save timer; discard it so a transient clamp never rewrites the stored home.
+            _positionSaveTimer.Stop();
         });
 
     private static double Clamp(double value, double min, double max) =>
@@ -240,17 +248,25 @@ public partial class DockWindow : Window
         EditOutline.Visibility = _editMode ? Visibility.Visible : Visibility.Collapsed;
         AddButton.Visibility = _editMode ? Visibility.Visible : Visibility.Collapsed;
         Chrome.Cursor = _editMode ? Cursors.SizeAll : null;
+        UpdateGripVisibility();
         RecomputeSize();
     }
 
     private void RecomputeSize()
     {
-        var contentWidth = _items.Sum(vm => vm.SlotWidth + ItemMargin * 2)
-                           + (_editMode ? AddButtonWidth + ItemMargin * 2 : 0);
         var slotHeight = _config.IconSize + ItemPadding * 2;
         AddButton.Height = slotHeight;
 
-        var newWidth = contentWidth == 0 ? EmptyDockWidth : BorderPx + ChromePadding * 2 + contentWidth;
+        var contentWidth = _items.Sum(vm => vm.SlotWidth + ItemMargin * 2)
+                           + (_editMode ? AddButtonWidth + ItemMargin * 2 : 0);
+        var newWidth = _config.SizeMode switch
+        {
+            DockSizeMode.Percentage => HomeWorkAreaWidth() * _config.SizePercent / 100,
+            DockSizeMode.Fixed => _config.FixedWidth,
+            _ => contentWidth == 0 ? EmptyDockWidth : BorderPx + ChromePadding * 2 + contentWidth,
+        };
+        newWidth = Math.Max(MinDockWidth, newWidth);
+
         if (IsLoaded && !double.IsNaN(Width) && Math.Abs(newWidth - Width) > 0.1)
         {
             // Grow/shrink symmetrically: keep the dock's center where the user put it.
@@ -258,6 +274,59 @@ public partial class DockWindow : Window
         }
         Width = newWidth;
         Height = BorderPx + ChromePadding * 2 + slotHeight;
+    }
+
+    private double HomeWorkAreaWidth()
+    {
+        var monitors = MonitorLayout.GetAll(DpiScale);
+        if (monitors.Count == 0)
+        {
+            return SystemParameters.WorkArea.Width;
+        }
+        var home = (_config.Monitor is { } device ? MonitorLayout.ByDevice(monitors, device) : null)
+                   ?? MonitorLayout.Primary(monitors);
+        return home.WorkArea.Width;
+    }
+
+    private void HookItemsPanel()
+    {
+        if (_itemsPanel is not null)
+        {
+            return;
+        }
+        _itemsPanel = FindVisualChild<AlignedRowPanel>(ItemsHost);
+        if (_itemsPanel is null)
+        {
+            return;
+        }
+        _itemsPanel.Alignment = _config.Alignment;
+        // Defer to dodge re-entrant layout: the event fires mid-arrange.
+        _itemsPanel.HiddenCountChanged += (_, _) => Dispatcher.BeginInvoke(UpdateOverflowIndicator);
+        UpdateOverflowIndicator();
+    }
+
+    private void UpdateOverflowIndicator()
+    {
+        var hidden = _itemsPanel?.HiddenCount ?? 0;
+        OverflowIndicator.Visibility = hidden > 0 ? Visibility.Visible : Visibility.Collapsed;
+        OverflowIndicator.ToolTip = hidden > 0 ? $"{hidden} more item{(hidden == 1 ? "" : "s")}" : null;
+    }
+
+    private static T? FindVisualChild<T>(DependencyObject root) where T : class
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T match)
+            {
+                return match;
+            }
+            if (FindVisualChild<T>(child) is { } nested)
+            {
+                return nested;
+            }
+        }
+        return null;
     }
 
     private async void OnLoadedLoadIcons(object sender, RoutedEventArgs e) => await LoadIconsAsync(_items.ToList());
@@ -342,15 +411,28 @@ public partial class DockWindow : Window
         transform.Y = pos.Y - _grabOffset.Y - slot.Y;
     }
 
+    // The panel places items via RowLayout.Solve; all hit math below must run through the
+    // same solver with the same inputs, or alignment modes (center/end/spread) drift the
+    // coordinates apart.
+
+    private double RowOriginX => ItemsHost.TranslatePoint(new Point(), this).X;
+
+    private RowPlacement PlaceRow(IReadOnlyList<double> widths) =>
+        RowLayout.Solve(widths, _itemsPanel?.ActualWidth ?? double.PositiveInfinity, _config.Alignment);
+
+    private double[] SlotWidths(Func<DockItemViewModel, bool>? exclude = null) =>
+        _items.Where(vm => exclude is null || !exclude(vm))
+            .Select(vm => vm.SlotWidth + ItemMargin * 2)
+            .ToArray();
+
     /// <summary>Top-left of the slot at the given index, in window coordinates.</summary>
     private Point SlotOrigin(int index)
     {
-        var x = BorderPx / 2 + ChromePadding + ItemMargin;
-        for (var i = 0; i < index; i++)
-        {
-            x += _items[i].SlotWidth + ItemMargin * 2;
-        }
-        return new Point(x, BorderPx / 2 + ChromePadding);
+        var widths = SlotWidths();
+        var placement = PlaceRow(widths);
+        var x = index < placement.VisibleCount ? placement.Offsets[index] : placement.ContentWidth;
+        var origin = ItemsHost.TranslatePoint(new Point(), this);
+        return new Point(origin.X + x + ItemMargin, origin.Y);
     }
 
     /// <summary>
@@ -360,20 +442,13 @@ public partial class DockWindow : Window
     /// </summary>
     private int ReorderTargetIndex(DockItemViewModel dragged, double x)
     {
-        var cumulative = BorderPx / 2 + ChromePadding;
+        var others = SlotWidths(vm => vm == dragged);
+        var placement = PlaceRow(others);
+        var originX = RowOriginX;
         var index = 0;
-        foreach (var vm in _items)
+        while (index < placement.VisibleCount
+               && x >= originX + placement.Offsets[index] + others[index] / 2)
         {
-            if (vm == dragged)
-            {
-                continue;
-            }
-            var outer = vm.SlotWidth + ItemMargin * 2;
-            if (x < cumulative + outer / 2)
-            {
-                break;
-            }
-            cumulative += outer;
             index++;
         }
         return index;
@@ -603,6 +678,10 @@ public partial class DockWindow : Window
         menu.Items.Add(paste);
 
         menu.Items.Add(new Separator());
+        menu.Items.Add(BuildSizeMenu());
+        menu.Items.Add(BuildAlignmentMenu());
+
+        menu.Items.Add(new Separator());
         var locked = new MenuItem { Header = "Locked", IsCheckable = true, IsChecked = _config.Locked };
         locked.Click += (_, _) =>
         {
@@ -616,20 +695,134 @@ public partial class DockWindow : Window
         menu.IsOpen = true;
     }
 
+    // ---- Sizing modes and alignment (FR-4) ----
+
+    private MenuItem BuildSizeMenu()
+    {
+        var size = new MenuItem { Header = "Size" };
+        AddCheckedItem(size, "Auto-fit", _config.SizeMode == DockSizeMode.AutoFit,
+            () => SetSizeMode(DockSizeMode.AutoFit));
+        size.Items.Add(new Separator());
+        foreach (var percent in new[] { 25, 33, 50, 75, 100 })
+        {
+            AddCheckedItem(size, $"{percent}% of screen",
+                _config.SizeMode == DockSizeMode.Percentage && (int)_config.SizePercent == percent,
+                () =>
+                {
+                    _config.SizePercent = percent;
+                    SetSizeMode(DockSizeMode.Percentage);
+                });
+        }
+        size.Items.Add(new Separator());
+        AddCheckedItem(size, "Fixed — drag dock edges", _config.SizeMode == DockSizeMode.Fixed,
+            () =>
+            {
+                _config.FixedWidth = Width; // start from the current size, then drag
+                SetSizeMode(DockSizeMode.Fixed);
+            });
+        return size;
+    }
+
+    private MenuItem BuildAlignmentMenu()
+    {
+        var align = new MenuItem { Header = "Alignment", IsEnabled = _config.SizeMode != DockSizeMode.AutoFit };
+        foreach (var (label, value) in new[]
+                 {
+                     ("Left", RowAlignment.Start),
+                     ("Center", RowAlignment.Center),
+                     ("Right", RowAlignment.End),
+                     ("Spread", RowAlignment.SpaceBetween),
+                 })
+        {
+            AddCheckedItem(align, label, _config.Alignment == value, () => SetAlignment(value));
+        }
+        return align;
+    }
+
+    private static void AddCheckedItem(MenuItem parent, string header, bool isChecked, Action action)
+    {
+        var item = new MenuItem { Header = header, IsChecked = isChecked };
+        item.Click += (_, _) => action();
+        parent.Items.Add(item);
+    }
+
+    private void SetSizeMode(DockSizeMode mode)
+    {
+        _config.SizeMode = mode;
+        _save(_config);
+        RecomputeSize();
+        UpdateGripVisibility();
+    }
+
+    private void SetAlignment(RowAlignment alignment)
+    {
+        _config.Alignment = alignment;
+        _save(_config);
+        if (_itemsPanel is not null)
+        {
+            _itemsPanel.Alignment = alignment;
+        }
+    }
+
+    private void UpdateGripVisibility()
+    {
+        var visible = _editMode && _config.SizeMode == DockSizeMode.Fixed;
+        LeftGrip.Visibility = RightGrip.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnGripMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        var (cursorX, _) = NativeCursor.GetPosition();
+        _gripDrag = (cursorX / DpiScale, Left, Width, ReferenceEquals(sender, LeftGrip));
+        ((UIElement)sender).CaptureMouse();
+        e.Handled = true; // keep the window-level DragMove out of it
+    }
+
+    private void OnGripMouseMove(object sender, MouseEventArgs e)
+    {
+        if (_gripDrag is not { } drag || e.LeftButton != MouseButtonState.Pressed)
+        {
+            return;
+        }
+
+        var (cursorX, _) = NativeCursor.GetPosition();
+        var delta = cursorX / DpiScale - drag.CursorX;
+        var newWidth = Math.Max(MinDockWidth, drag.LeftSide ? drag.Width - delta : drag.Width + delta);
+        if (drag.LeftSide)
+        {
+            Left = drag.Left + (drag.Width - newWidth); // anchor the right edge
+        }
+        Width = newWidth;
+    }
+
+    private void OnGripMouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_gripDrag is null)
+        {
+            return;
+        }
+        _gripDrag = null;
+        ((UIElement)sender).ReleaseMouseCapture();
+        _config.FixedWidth = Width;
+        SyncConfigPosition();
+        _save(_config);
+        e.Handled = true;
+    }
+
     // ---- Layout math (variable slot widths: dividers are narrower than icons) ----
 
     /// <summary>Boundary index (0.._items.Count) nearest to an X coordinate, for insertions.</summary>
     private int InsertionIndexFromX(double x)
     {
-        var cumulative = BorderPx / 2 + ChromePadding;
-        for (var i = 0; i < _items.Count; i++)
+        var widths = SlotWidths();
+        var placement = PlaceRow(widths);
+        var originX = RowOriginX;
+        for (var i = 0; i < placement.VisibleCount; i++)
         {
-            var outer = _items[i].SlotWidth + ItemMargin * 2;
-            if (x < cumulative + outer / 2)
+            if (x < originX + placement.Offsets[i] + widths[i] / 2)
             {
                 return i;
             }
-            cumulative += outer;
         }
         return _items.Count;
     }

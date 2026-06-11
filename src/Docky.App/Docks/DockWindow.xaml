@@ -1,6 +1,7 @@
 <Window x:Class="Docky.App.Docks.DockWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:docks="clr-namespace:Docky.App.Docks"
         Title="Dock"
         Width="160" Height="74"
         WindowStyle="None"
@@ -20,11 +21,15 @@
                 BorderThickness="1"
                 CornerRadius="10"
                 Padding="10">
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <ItemsControl x:Name="ItemsHost" Focusable="False">
+            <Grid VerticalAlignment="Center">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ItemsControl x:Name="ItemsHost" Focusable="False" ClipToBounds="True">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
-                            <StackPanel Orientation="Horizontal" />
+                            <docks:AlignedRowPanel />
                         </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
@@ -71,7 +76,22 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                <Border x:Name="OverflowIndicator"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        Background="{StaticResource DockSurfaceBrush}"
+                        CornerRadius="4"
+                        Padding="5,1"
+                        Visibility="Collapsed"
+                        ToolTipService.Placement="Top"
+                        ToolTipService.VerticalOffset="-8">
+                    <TextBlock Text="»"
+                               FontSize="14"
+                               FontWeight="Bold"
+                               Foreground="{StaticResource TextSecondaryBrush}" />
+                </Border>
                 <Border x:Name="AddButton"
+                        Grid.Column="1"
                         Width="36"
                         Margin="3,0"
                         CornerRadius="6"
@@ -99,7 +119,7 @@
                                VerticalAlignment="Center"
                                Margin="0,-2,0,0" />
                 </Border>
-            </StackPanel>
+            </Grid>
         </Border>
         <Rectangle x:Name="EditOutline"
                    Stroke="{StaticResource AccentBrush}"
@@ -109,5 +129,23 @@
                    RadiusY="10"
                    Visibility="Collapsed"
                    IsHitTestVisible="False" />
+        <Rectangle x:Name="LeftGrip"
+                   Width="8"
+                   HorizontalAlignment="Left"
+                   Fill="Transparent"
+                   Cursor="SizeWE"
+                   Visibility="Collapsed"
+                   MouseLeftButtonDown="OnGripMouseDown"
+                   MouseMove="OnGripMouseMove"
+                   MouseLeftButtonUp="OnGripMouseUp" />
+        <Rectangle x:Name="RightGrip"
+                   Width="8"
+                   HorizontalAlignment="Right"
+                   Fill="Transparent"
+                   Cursor="SizeWE"
+                   Visibility="Collapsed"
+                   MouseLeftButtonDown="OnGripMouseDown"
+                   MouseMove="OnGripMouseMove"
+                   MouseLeftButtonUp="OnGripMouseUp" />
     </Grid>
 </Window>
