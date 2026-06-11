@@ -6,6 +6,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <!-- Pinned: 2.4.x dropped net8.0 assets (net462/net10.0 only). Last version with net8.0-windows support. -->
     <PackageReference Include="H.NotifyIcon.Wpf" Version="2.3.2" />
   </ItemGroup>

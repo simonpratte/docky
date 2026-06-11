@@ -56,9 +56,9 @@ public partial class App : Application
         var workArea = SystemParameters.WorkArea;
         var dock = new DockConfig
         {
-            // 520x84 matches DockWindow.xaml until per-dock sizing lands (T1.6).
-            Left = workArea.Left + (workArea.Width - 520) / 2,
-            Top = workArea.Bottom - 84 - 16,
+            // Rough empty-dock footprint; real auto-fit centering lands with sizing modes (T1.6).
+            Left = workArea.Left + (workArea.Width - 160) / 2,
+            Top = workArea.Bottom - 74 - 16,
         };
         store.SaveDock(dock);
         return dock;

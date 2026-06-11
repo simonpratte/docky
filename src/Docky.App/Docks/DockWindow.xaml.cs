@@ -1,7 +1,10 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
+using Docky.App.Icons;
 using Docky.Core.Configuration;
 using Docky.Interop;
 
@@ -9,9 +12,17 @@ namespace Docky.App.Docks;
 
 public partial class DockWindow : Window
 {
+    // Layout constants; must stay in sync with DockWindow.xaml until per-dock styling lands (T2.1).
+    private const double ChromePadding = 10;
+    private const double ItemPadding = 8;
+    private const double ItemMargin = 3;
+    private const double BorderPx = 2;
+    private const double EmptyDockWidth = 160;
+
     private readonly DockConfig _config;
     private readonly Action<DockConfig> _save;
     private readonly DispatcherTimer _positionSaveTimer;
+    private readonly List<DockItemViewModel> _items;
     private bool _moveMode;
 
     public DockWindow(DockConfig config, Action<DockConfig> save)
@@ -21,6 +32,11 @@ public partial class DockWindow : Window
         _save = save;
         Left = config.Left;
         Top = config.Top;
+
+        _items = config.Items.Select(item => new DockItemViewModel(item, config.IconSize)).ToList();
+        ItemsHost.ItemsSource = _items;
+        RecomputeSize();
+        Loaded += OnLoadedLoadIcons;
 
         // Persist position no matter how the window was moved, debounced to one write per move.
         _positionSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
@@ -43,6 +59,38 @@ public partial class DockWindow : Window
     {
         _moveMode = enabled;
         Cursor = enabled ? Cursors.SizeAll : null;
+    }
+
+    private void RecomputeSize()
+    {
+        var slot = _config.IconSize + ItemPadding * 2;
+        var step = slot + ItemMargin * 2;
+        Width = _items.Count == 0
+            ? EmptyDockWidth
+            : BorderPx + ChromePadding * 2 + _items.Count * step;
+        Height = BorderPx + ChromePadding * 2 + slot;
+    }
+
+    private async void OnLoadedLoadIcons(object sender, RoutedEventArgs e)
+    {
+        var dpiScale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        foreach (var item in _items)
+        {
+            item.Icon = await IconCache.GetAsync(item.Model, (int)Math.Ceiling(item.IconSize * dpiScale));
+        }
+    }
+
+    private void OnItemClicked(object sender, MouseButtonEventArgs e)
+    {
+        if (_moveMode)
+        {
+            return;
+        }
+
+        if (sender is FrameworkElement { DataContext: DockItemViewModel vm })
+        {
+            DockItemLauncher.Launch(vm.Model);
+        }
     }
 
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)

@@ -13,7 +13,7 @@ Pick the first `[ ]` task whose dependencies are all `[x]`. One `[~]` at a time.
 - [x] **CP-A** Phase 0 checkpoint — fresh-profile verification *(deps: T0.4)* — passed 2026-06-11
 
 ## Phase 1 — Launcher
-- [ ] **T1.1** Items render and launch (apps) *(deps: CP-A)*
+- [~] **T1.1** Items render and launch (apps) *(deps: CP-A)* — started 2026-06-11
 - [ ] **T1.2** All item types + context menu *(deps: T1.1)*
 - [ ] **T1.3** Add items by drag-and-drop and paste *(deps: T1.2)*
 - [ ] **T1.4** Edit mode, reorder, dividers *(deps: T1.1)*

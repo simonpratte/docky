@@ -31,6 +31,31 @@ public sealed class ConfigStoreTests : IDisposable
     }
 
     [Fact]
+    public void SaveDock_WithItems_RoundTripsItems_AndWritesEnumsAsReadableStrings()
+    {
+        var store = new ConfigStore(_root);
+        var dock = new DockConfig
+        {
+            Items =
+            {
+                new DockItem { Type = DockItemType.App, Target = @"C:\Windows\System32\notepad.exe" },
+                new DockItem { Type = DockItemType.Url, Target = "https://example.com", DisplayName = "Example" },
+            },
+        };
+
+        store.SaveDock(dock);
+        var loaded = Assert.Single(new ConfigStore(_root).LoadDocks());
+
+        Assert.Equal(2, loaded.Items.Count);
+        Assert.Equal(DockItemType.App, loaded.Items[0].Type);
+        Assert.Equal(DockItemType.Url, loaded.Items[1].Type);
+        Assert.Equal("https://example.com", loaded.Items[1].Target);
+
+        var json = File.ReadAllText(Directory.GetFiles(Path.Combine(_root, "docks"), "*.json").Single());
+        Assert.Contains("\"url\"", json); // human-editable config: enums as strings, not ints
+    }
+
+    [Fact]
     public void LoadDocks_FreshDirectory_ReturnsEmpty()
     {
         Assert.Empty(new ConfigStore(_root).LoadDocks());

@@ -10,4 +10,9 @@ public sealed class DockConfig
     // Window position in DIPs. Monitor-relative storage lands with multi-monitor support (T1.5).
     public double Left { get; set; }
     public double Top { get; set; }
+
+    // Moves into the full per-dock style model in T2.1 (FR-20).
+    public double IconSize { get; set; } = 36;
+
+    public List<DockItem> Items { get; set; } = [];
 }
