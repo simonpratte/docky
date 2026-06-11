@@ -239,6 +239,12 @@ public partial class DockWindow : Window
     public void SetEditMode(bool globalEditMode)
     {
         _globalEditMode = globalEditMode;
+        if (globalEditMode)
+        {
+            // Edit mode means the user wants to work on the dock: surface it above
+            // whatever currently covers it (user request, 2026-06-11).
+            WindowStyling.ActivateWindow(new WindowInteropHelper(this).Handle);
+        }
         ApplyEditMode();
     }
 
@@ -725,7 +731,7 @@ public partial class DockWindow : Window
 
     private MenuItem BuildAlignmentMenu()
     {
-        var align = new MenuItem { Header = "Alignment", IsEnabled = _config.SizeMode != DockSizeMode.AutoFit };
+        var align = new MenuItem { Header = "Icon alignment", IsEnabled = _config.SizeMode != DockSizeMode.AutoFit };
         foreach (var (label, value) in new[]
                  {
                      ("Left", RowAlignment.Start),

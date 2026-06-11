@@ -18,7 +18,7 @@ Pick the first `[ ]` task whose dependencies are all `[x]`. One `[~]` at a time.
 - [x] **T1.3** Add items by drag-and-drop and paste *(deps: T1.2)* — done 2026-06-11 (user did the 4 drops + 2 pastes; persistence + tests verified)
 - [x] **T1.4** Edit mode, reorder, dividers *(deps: T1.1)* — done 2026-06-11 (user confirmed reorder, drag-off remove, "+", locked, tray indicator)
 - [x] **T1.5** Dock positioning, multi-monitor, snapping *(deps: T1.4)* — done 2026-06-11 (restart + unplug/replug verified live on 2 monitors; snap drag = user spot-check)
-- [~] **T1.6** Sizing modes and alignment *(deps: T1.4)* — code + robotic ACs done 2026-06-11; user visual pass pending
+- [x] **T1.6** Sizing modes and alignment *(deps: T1.4)* — done 2026-06-11 (user confirmed sizes + alignment + auto-fit greying)
 - [ ] **T1.7** Multiple docks *(deps: T1.5, T1.6)*
 - [ ] **T1.8** Per-monitor DPI pass *(deps: T1.7)*
 - [ ] **CP-B** Phase 1 checkpoint — daily-drivable launcher, user starts using it *(deps: T1.3, T1.8)*
@@ -66,6 +66,12 @@ Record here any choice the spec left open, with date and rationale. Update SPEC.
 
 ## Session log
 Newest entry on top. Format: `### YYYY-MM-DD — <agent/session>` then bullets: tasks touched, surprises, handoff notes.
+
+### 2026-06-11 — tray menu root cause found + T1.6 closed
+- **Tray menu first-open flash, FINAL fix (user confirmed):** the chain had three layers — (1) H.NotifyIcon's custom tooltip popup killing the menu ~1s in (fixed: `UseStandardTooltip`), (2) H.NotifyIcon's own ShowContextMenu activating the *message window* after open on the menu's first-ever open (fixed: menu no longer assigned to `TaskbarIcon.ContextMenu`; we open it ourselves on `TrayRightMouseUp`), and (3) the real kicker: **`SetForegroundWindow` fails on hidden windows**, so pre-activating the invisible tray message window did nothing. The working pattern: foreground a *visible* window of ours (the dock) BEFORE opening — same owner pattern the dock menus use. `ActivateWindow` also gained an `AttachThreadInput` fallback (verified on learn.microsoft.com) for when another process holds the foreground lock.
+- Side effect (user liked it): opening the tray menu surfaces the dock. Per follow-up request, **enabling edit mode now raises docks too** (SetEditMode activates the window).
+- Menu label "Alignment" → **"Icon alignment"** (user: ambiguous with dock alignment).
+- T1.6 user pass: sizes, alignment, auto-fit greying all confirmed → T1.6 done.
 
 ### 2026-06-11 — T1.6 sizing modes and alignment
 - T1.6 code complete. `DockConfig`: `SizeMode` (autoFit/percentage/fixed) + `SizePercent` + `FixedWidth` + `Alignment`. `RowLayout.Solve` in Core = pure main-axis math (alignment offsets + whole-item overflow), 9 unit tests; `AlignedRowPanel` consumes it. **All hit math (SlotOrigin/ReorderTargetIndex/InsertionIndexFromX) now runs through the same solver** — left-packed assumptions would break under center/end/spread.

@@ -1,6 +1,8 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Docky.Interop;
@@ -19,6 +21,7 @@ public sealed class TrayIconHost : IDisposable
     // System.Drawing.Icon via the Icon property instead. The Icon setter DISPOSES the
     // previously assigned icon, so it only ever receives throwaway clones of these masters.
     private readonly TaskbarIcon _icon;
+    private readonly ContextMenu _menu;
     private readonly DrawingIcon _normalIcon;
     private readonly DrawingIcon _editIcon;
     private MenuItem? _editModeItem;
@@ -35,11 +38,16 @@ public sealed class TrayIconHost : IDisposable
         _normalIcon = LoadAppIcon(size);
         _editIcon = RenderEditIcon(size);
 
+        // The menu is deliberately NOT assigned to TaskbarIcon.ContextMenu: H.NotifyIcon's
+        // own ShowContextMenu activates a window AFTER opening, and on the menu's first-ever
+        // open (not loaded yet) it targets the tray's message window instead of the menu —
+        // the popup treats that as an outside activation and instantly dismisses.
+        _menu = BuildMenu(onEditModeChanged, onPauseChanged, snapToEdges, onSnapChanged);
+
         _icon = new TaskbarIcon
         {
             ToolTipText = "Docky",
             Icon = (DrawingIcon)_normalIcon.Clone(),
-            ContextMenu = BuildMenu(onEditModeChanged, onPauseChanged, snapToEdges, onSnapChanged),
         };
 
         // Left-clicking the tray icon toggles edit mode (drives the menu checkbox, which fires the callback).
@@ -54,7 +62,22 @@ public sealed class TrayIconHost : IDisposable
         // Windows requests ~1s into a hover (NIN_POPUPOPEN) — opening it steals capture from
         // an open context menu and dismisses it.
         _icon.TrayIcon.UseStandardTooltip = true;
+        _icon.TrayRightMouseUp += (_, _) => OpenMenu();
         _icon.ForceCreate();
+    }
+
+    private void OpenMenu()
+    {
+        // Foreground BEFORE opening (tray-menu rule). SetForegroundWindow fails for
+        // hidden windows, so anchor on a visible window of ours (the dock — the same
+        // owner pattern its own menus use), falling back to the tray's message window.
+        var anchor = Application.Current.Windows.OfType<Window>().FirstOrDefault(w => w.IsVisible);
+        _ = WindowStyling.ActivateWindow(anchor is not null
+            ? new WindowInteropHelper(anchor).Handle
+            : _icon.TrayIcon.WindowHandle);
+
+        _menu.Placement = PlacementMode.MousePoint;
+        _menu.IsOpen = true;
     }
 
     public void Dispose()
