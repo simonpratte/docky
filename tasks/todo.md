@@ -65,6 +65,13 @@ Record here any choice the spec left open, with date and rationale. Update SPEC.
 ## Session log
 Newest entry on top. Format: `### YYYY-MM-DD — <agent/session>` then bullets: tasks touched, surprises, handoff notes.
 
+### 2026-06-11 — T1.1 items render and launch
+- T1.1 code complete + committed: DockItem/DockItemType in Core (string enums in JSON for hand-editing), ShellIcons in Interop (IShellItemImageFactory → GetDIBits → premultiplied BGRA byte[]; WPF-free so the boundary holds), IconCache in App (Task.Run + frozen BitmapSource, Pbgra32), item DataTemplate with hover highlight + tooltip, launch via Process.Start(UseShellExecute) — wraps ShellExecuteEx, handles runas verb later.
+- Dock auto-fits content in code (no SizeToContent — avoids the WPF AllowsTransparency+SizeToContent quirks); constants documented in DockWindow.
+- Verified: 13/13 tests (3 new interop smoke tests: notepad icon, folder icon, missing→null); 10-item dock rect exactly 602×74 as computed; SendInput click on item 1 launched notepad without the dock taking focus.
+- Test data: current %APPDATA% dock has 10 hand-written system apps (Access.lnk among them) for verification. User confirms icon visuals/hover/no-hitch.
+- Next: T1.2 (all item types + context menu), then T1.3 drag-drop. T1.4 can run parallel after T1.1.
+
 ### 2026-06-11 — T0.4 config store + CP-A (Phase 0 complete)
 - T0.4 done: Docky.Core/Configuration (DockConfig, AppConfig, ConfigStore, ConfigMigrations). Atomic writes (tmp+File.Move overwrite), corrupt→.bak+defaults, migration dispatch with injectable steps (no real migrations yet, current=1). 9 unit tests.
 - DockWindow persists position on LocationChanged (500ms debounce) — covers any move source, not just DragMove. Tray "Edit mode" item now toggles temporary move mode (drag dock background; replaced properly in T1.4).
