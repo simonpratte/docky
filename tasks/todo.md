@@ -66,6 +66,13 @@ Record here any choice the spec left open, with date and rationale. Update SPEC.
 ## Session log
 Newest entry on top. Format: `### YYYY-MM-DD — <agent/session>` then bullets: tasks touched, surprises, handoff notes.
 
+### 2026-06-11 — post-T1.4 UX fixes: tray edit indicator, app icon, accent
+- **Tray icon root cause (two crashes' worth):** H.NotifyIcon 2.3.2's `IconSource` only converts URI-backed images — `RenderTargetBitmap` throws `NotImplementedException`, memory-stream `BitmapFrame` throws `UriFormatException` (silently, post-handler). Fix: set `TaskbarIcon.Icon` (`System.Drawing.Icon`, transitively available via H.GeneratedIcons.System.Drawing) — bypasses the conversion entirely. Edit icon = app icon + accent badge, wrapped in an in-memory single-PNG-entry ICO (verified `System.Drawing.Icon` parses PNG entries fine on net8).
+- **New app icon:** user-supplied metal "D" artwork → `assets/docky-source.webp` + `assets/make-icon.ps1` (regenerable). WebP had alpha flattened onto black; script crops to the measured plate (bbox 8,0 1240×1240, corner radius 246px, identical on all 4 corners) and clips each size analytically → 9 PNG-entry sizes 16–256.
+- **Accent confirmed working:** `DwmGetColorizationColor` returns 0xE3AD0000 (#AD0000 dark red) at runtime; App.Resources override beats merged Theme.xaml. User's "no red accent" complaint was the tray icon never swapping, not the brush.
+- PowerShell gotcha for future scripts: `New-Object Type($a, (New-Object ...))` mangles nested ctor args — use `[Type]::new()`.
+- User to verify: tray icon shows the D artwork; clicking it toggles edit mode and a red-badged icon appears; edit outline is dark red.
+
 ### 2026-06-11 — T1.4 edit mode, reorder, dividers
 - T1.4 code complete + committed. Divider = DockItemType.Divider (narrow 14px slot, themed line, no tooltip/launch, menu = Remove only). Edit mode: dashed accent outline + "+" button (OpenFileDialog multiselect), drag-to-reorder with live collection Move (the moving gap IS the insertion indicator — interpreted plan's "insertion indicator" this way), drag-off >24px dims item + confirm-remove on release, background drag still moves dock. Per-dock "Locked" toggle in background menu overrides global edit mode (DockConfig.Locked). Layout math now variable-width (SlotIndexFromX/InsertionIndexFromX walk cumulative slot widths).
 - Item context menus suppressed in edit mode (background menu still available); item left-click launches only when NOT in edit mode.
