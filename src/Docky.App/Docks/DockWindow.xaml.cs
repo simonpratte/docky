@@ -90,7 +90,14 @@ public partial class DockWindow : Window
                            + (_editMode ? AddButtonWidth + ItemMargin * 2 : 0);
         var slotHeight = _config.IconSize + ItemPadding * 2;
         AddButton.Height = slotHeight;
-        Width = contentWidth == 0 ? EmptyDockWidth : BorderPx + ChromePadding * 2 + contentWidth;
+
+        var newWidth = contentWidth == 0 ? EmptyDockWidth : BorderPx + ChromePadding * 2 + contentWidth;
+        if (IsLoaded && !double.IsNaN(Width) && Math.Abs(newWidth - Width) > 0.1)
+        {
+            // Grow/shrink symmetrically: keep the dock's center where the user put it.
+            Left += (Width - newWidth) / 2;
+        }
+        Width = newWidth;
         Height = BorderPx + ChromePadding * 2 + slotHeight;
     }
 
