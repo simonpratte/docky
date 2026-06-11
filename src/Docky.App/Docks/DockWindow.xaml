@@ -13,48 +13,101 @@
         AllowDrop="True"
         DragOver="OnDockDragOver"
         Drop="OnDockDrop">
-    <Border Background="{StaticResource DockSurfaceBrush}"
-            BorderBrush="{StaticResource DockBorderBrush}"
-            BorderThickness="1"
-            CornerRadius="10"
-            Padding="10">
-        <ItemsControl x:Name="ItemsHost"
-                      HorizontalAlignment="Center"
-                      VerticalAlignment="Center"
-                      Focusable="False">
-            <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                    <StackPanel Orientation="Horizontal" />
-                </ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                    <Border Margin="3,0"
-                            Padding="8"
-                            CornerRadius="6"
-                            ToolTip="{Binding DisplayName}"
-                            ToolTipService.Placement="Top"
-                            ToolTipService.VerticalOffset="-8"
-                            MouseLeftButtonUp="OnItemClicked"
-                            MouseUp="OnItemMouseUp"
-                            MouseRightButtonUp="OnItemRightClicked">
-                        <Border.Style>
-                            <Style TargetType="Border">
-                                <Setter Property="Background" Value="Transparent" />
-                                <Style.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter Property="Background" Value="{StaticResource HoverBrush}" />
-                                    </Trigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Border.Style>
-                        <Image Source="{Binding Icon, TargetNullValue={StaticResource FallbackItemIcon}}"
-                               Width="{Binding IconSize}"
-                               Height="{Binding IconSize}"
-                               RenderOptions.BitmapScalingMode="HighQuality" />
-                    </Border>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
-    </Border>
+    <Grid>
+        <Border x:Name="Chrome"
+                Background="{StaticResource DockSurfaceBrush}"
+                BorderBrush="{StaticResource DockBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="10"
+                Padding="10">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <ItemsControl x:Name="ItemsHost" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Width="{Binding SlotWidth}"
+                                    Height="{Binding SlotHeight}"
+                                    Margin="3,0"
+                                    CornerRadius="6"
+                                    Cursor="Arrow"
+                                    ToolTip="{Binding DisplayName}"
+                                    ToolTipService.Placement="Top"
+                                    ToolTipService.VerticalOffset="-8"
+                                    MouseLeftButtonDown="OnItemMouseDown"
+                                    MouseMove="OnItemMouseMove"
+                                    MouseLeftButtonUp="OnItemLeftButtonUp"
+                                    MouseUp="OnItemMouseUp"
+                                    MouseRightButtonUp="OnItemRightClicked">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Background" Value="Transparent" />
+                                        <Style.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter Property="Background" Value="{StaticResource HoverBrush}" />
+                                            </Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <Grid>
+                                    <Image Source="{Binding Icon, TargetNullValue={StaticResource FallbackItemIcon}}"
+                                           Width="{Binding IconSize}"
+                                           Height="{Binding IconSize}"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"
+                                           Visibility="{Binding IconVisibility}"
+                                           RenderOptions.BitmapScalingMode="HighQuality" />
+                                    <Rectangle Width="1.5"
+                                               Margin="0,4"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Stretch"
+                                               Fill="{StaticResource DockDividerBrush}"
+                                               Visibility="{Binding DividerVisibility}" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Border x:Name="AddButton"
+                        Width="36"
+                        Margin="3,0"
+                        CornerRadius="6"
+                        Cursor="Arrow"
+                        Visibility="Collapsed"
+                        ToolTip="Add apps or files"
+                        ToolTipService.Placement="Top"
+                        ToolTipService.VerticalOffset="-8"
+                        MouseLeftButtonDown="OnAddMouseDown"
+                        MouseLeftButtonUp="OnAddClicked">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Background" Value="Transparent" />
+                            <Style.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter Property="Background" Value="{StaticResource HoverBrush}" />
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <TextBlock Text="+"
+                               FontSize="18"
+                               Foreground="{StaticResource TextSecondaryBrush}"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               Margin="0,-2,0,0" />
+                </Border>
+            </StackPanel>
+        </Border>
+        <Rectangle x:Name="EditOutline"
+                   Stroke="{StaticResource AccentBrush}"
+                   StrokeThickness="1"
+                   StrokeDashArray="4 3"
+                   RadiusX="10"
+                   RadiusY="10"
+                   Visibility="Collapsed"
+                   IsHitTestVisible="False" />
+    </Grid>
 </Window>

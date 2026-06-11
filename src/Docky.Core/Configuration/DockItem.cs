@@ -6,6 +6,9 @@ public enum DockItemType
     File,
     Folder,
     Url,
+
+    /// <summary>Visual separator; participates in ordering like any item (FR-8).</summary>
+    Divider,
 }
 
 /// <summary>One launchable entry in a dock (FR-7).</summary>

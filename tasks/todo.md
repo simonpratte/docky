@@ -16,7 +16,7 @@ Pick the first `[ ]` task whose dependencies are all `[x]`. One `[~]` at a time.
 - [x] **T1.1** Items render and launch (apps) *(deps: CP-A)* — done 2026-06-11 (user: icons crisp, hover smooth; border AA noted → tweak + M2 styling)
 - [x] **T1.2** All item types + context menu *(deps: T1.1)* — done 2026-06-11 (user confirmed menu behavior after 2 dismiss fixes)
 - [~] **T1.3** Add items by drag-and-drop and paste *(deps: T1.2)* — started 2026-06-11
-- [ ] **T1.4** Edit mode, reorder, dividers *(deps: T1.1)*
+- [~] **T1.4** Edit mode, reorder, dividers *(deps: T1.1)* — started 2026-06-11
 - [ ] **T1.5** Dock positioning, multi-monitor, snapping *(deps: T1.4)*
 - [ ] **T1.6** Sizing modes and alignment *(deps: T1.4)* — resolves SPEC open decision (overflow)
 - [ ] **T1.7** Multiple docks *(deps: T1.5, T1.6)*
@@ -65,6 +65,13 @@ Record here any choice the spec left open, with date and rationale. Update SPEC.
 
 ## Session log
 Newest entry on top. Format: `### YYYY-MM-DD — <agent/session>` then bullets: tasks touched, surprises, handoff notes.
+
+### 2026-06-11 — T1.4 edit mode, reorder, dividers
+- T1.4 code complete + committed. Divider = DockItemType.Divider (narrow 14px slot, themed line, no tooltip/launch, menu = Remove only). Edit mode: dashed accent outline + "+" button (OpenFileDialog multiselect), drag-to-reorder with live collection Move (the moving gap IS the insertion indicator — interpreted plan's "insertion indicator" this way), drag-off >24px dims item + confirm-remove on release, background drag still moves dock. Per-dock "Locked" toggle in background menu overrides global edit mode (DockConfig.Locked). Layout math now variable-width (SlotIndexFromX/InsertionIndexFromX walk cumulative slot widths).
+- Item context menus suppressed in edit mode (background menu still available); item left-click launches only when NOT in edit mode.
+- Verified robotically: Add divider via background menu lands at right-click index, width math exact (332 = 312+20), divider survives restart. **Menu popups flip upward near screen bottom** — locate popup rect before blind-clicking (technique: enumerate Docky-pid visible windows ≠ "Dock" title).
+- User to verify (needs tray Edit mode): reorder drag, drag-off remove confirm, "+" picker, Locked behavior.
+- Next: T1.5 (positioning/multi-monitor/snapping) and T1.6 (sizing modes) — both depend only on T1.4.
 
 ### 2026-06-11 — T1.3 drag-and-drop + paste
 - T1.3 code complete + committed: DockItemFactory.FromString in Core/Items (URL scheme check guards against drive paths parsing as file:// URIs; www. → https; quoted paths unwrapped; .lnk always App — shell launch handles folder-target lnks). IFileSystemProbe injected; 15 unit tests. Dock: AllowDrop + FileDrop/UnicodeText extraction, positional insertion (DropIndexFromPoint rounds to nearest slot boundary), background context menu "Paste item".

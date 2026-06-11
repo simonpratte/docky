@@ -11,6 +11,7 @@
 
     <SolidColorBrush x:Key="DockSurfaceBrush" Color="{StaticResource SurfaceColor}" Opacity="0.94" />
     <SolidColorBrush x:Key="HoverBrush" Color="#14FFFFFF" />
+    <SolidColorBrush x:Key="DockDividerBrush" Color="#3D9BA1A8" />
     <SolidColorBrush x:Key="DockBorderBrush" Color="{StaticResource BorderColor}" />
     <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}" />
     <SolidColorBrush x:Key="TextPrimaryBrush" Color="{StaticResource TextPrimaryColor}" />

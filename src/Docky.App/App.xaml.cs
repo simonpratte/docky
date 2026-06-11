@@ -36,7 +36,7 @@ public partial class App : Application
         _dockWindow.Show();
 
         _trayIcon = new Tray.TrayIconHost(
-            onEditModeChanged: enabled => _dockWindow?.SetMoveMode(enabled),
+            onEditModeChanged: enabled => _dockWindow?.SetEditMode(enabled),
             onPauseChanged: SetPaused);
     }
 

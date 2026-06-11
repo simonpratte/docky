@@ -39,6 +39,7 @@ public sealed class ConfigStoreTests : IDisposable
             Items =
             {
                 new DockItem { Type = DockItemType.App, Target = @"C:\Windows\System32\notepad.exe" },
+                new DockItem { Type = DockItemType.Divider },
                 new DockItem { Type = DockItemType.Url, Target = "https://example.com", DisplayName = "Example" },
             },
         };
@@ -46,10 +47,11 @@ public sealed class ConfigStoreTests : IDisposable
         store.SaveDock(dock);
         var loaded = Assert.Single(new ConfigStore(_root).LoadDocks());
 
-        Assert.Equal(2, loaded.Items.Count);
+        Assert.Equal(3, loaded.Items.Count);
         Assert.Equal(DockItemType.App, loaded.Items[0].Type);
-        Assert.Equal(DockItemType.Url, loaded.Items[1].Type);
-        Assert.Equal("https://example.com", loaded.Items[1].Target);
+        Assert.Equal(DockItemType.Divider, loaded.Items[1].Type);
+        Assert.Equal(DockItemType.Url, loaded.Items[2].Type);
+        Assert.Equal("https://example.com", loaded.Items[2].Target);
 
         var json = File.ReadAllText(Directory.GetFiles(Path.Combine(_root, "docks"), "*.json").Single());
         Assert.Contains("\"url\"", json); // human-editable config: enums as strings, not ints

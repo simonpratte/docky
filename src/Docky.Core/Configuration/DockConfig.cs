@@ -14,5 +14,8 @@ public sealed class DockConfig
     // Moves into the full per-dock style model in T2.1 (FR-20).
     public double IconSize { get; set; } = 36;
 
+    /// <summary>A locked dock ignores global edit mode (launch-only).</summary>
+    public bool Locked { get; set; }
+
     public List<DockItem> Items { get; set; } = [];
 }
