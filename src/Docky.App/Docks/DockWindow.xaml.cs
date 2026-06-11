@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Docky.App.Icons;
 using Docky.Core.Configuration;
+using Docky.Core.Items;
 using Docky.Interop;
 
 namespace Docky.App.Docks;
@@ -73,13 +74,110 @@ public partial class DockWindow : Window
         Height = BorderPx + ChromePadding * 2 + slot;
     }
 
-    private async void OnLoadedLoadIcons(object sender, RoutedEventArgs e)
+    private async void OnLoadedLoadIcons(object sender, RoutedEventArgs e) => await LoadIconsAsync(_items.ToList());
+
+    private async Task LoadIconsAsync(IReadOnlyList<DockItemViewModel> items)
     {
         var dpiScale = VisualTreeHelper.GetDpi(this).DpiScaleX;
-        foreach (var item in _items)
+        foreach (var item in items)
         {
             item.Icon = await IconCache.GetAsync(item.Model, (int)Math.Ceiling(item.IconSize * dpiScale));
         }
+    }
+
+    private void OnDockDragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = HasDroppableData(e.Data) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void OnDockDrop(object sender, DragEventArgs e)
+    {
+        InsertFromStrings(ExtractStrings(e.Data), DropIndexFromPoint(e.GetPosition(this)));
+        e.Handled = true;
+    }
+
+    private static bool HasDroppableData(IDataObject data) =>
+        data.GetDataPresent(DataFormats.FileDrop) || data.GetDataPresent(DataFormats.UnicodeText);
+
+    private static IReadOnlyList<string> ExtractStrings(IDataObject data)
+    {
+        if (data.GetDataPresent(DataFormats.FileDrop) && data.GetData(DataFormats.FileDrop) is string[] files)
+        {
+            return files;
+        }
+        if (data.GetDataPresent(DataFormats.UnicodeText) && data.GetData(DataFormats.UnicodeText) is string text
+            && !string.IsNullOrWhiteSpace(text))
+        {
+            return [text.Trim()];
+        }
+        return [];
+    }
+
+    /// <summary>Maps a drop point to an insertion index between item slots.</summary>
+    private int DropIndexFromPoint(Point windowPoint)
+    {
+        var step = _config.IconSize + ItemPadding * 2 + ItemMargin * 2;
+        var contentLeft = BorderPx / 2 + ChromePadding;
+        var index = (int)Math.Round((windowPoint.X - contentLeft) / step);
+        return Math.Clamp(index, 0, _items.Count);
+    }
+
+    private async void InsertFromStrings(IReadOnlyList<string> raws, int index)
+    {
+        var added = new List<DockItemViewModel>();
+        foreach (var raw in raws)
+        {
+            if (DockItemFactory.FromString(raw, FileSystemProbe.Instance) is not { } item)
+            {
+                continue;
+            }
+
+            var vm = new DockItemViewModel(item, _config.IconSize);
+            _config.Items.Insert(index, item);
+            _items.Insert(index, vm);
+            added.Add(vm);
+            index++;
+        }
+
+        if (added.Count == 0)
+        {
+            return;
+        }
+
+        _save(_config);
+        RecomputeSize();
+        await LoadIconsAsync(added);
+    }
+
+    private void PasteFromClipboard()
+    {
+        IReadOnlyList<string> raws =
+            Clipboard.ContainsFileDropList()
+                ? Clipboard.GetFileDropList().Cast<string>().ToList()
+                : Clipboard.ContainsText() ? [Clipboard.GetText().Trim()] : [];
+        InsertFromStrings(raws, _items.Count);
+    }
+
+    protected override void OnMouseRightButtonUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseRightButtonUp(e);
+        if (e.Handled || _moveMode)
+        {
+            return;
+        }
+
+        WindowStyling.ActivateWindow(new WindowInteropHelper(this).Handle);
+        var menu = new ContextMenu();
+        var paste = new MenuItem
+        {
+            Header = "Paste item",
+            IsEnabled = Clipboard.ContainsText() || Clipboard.ContainsFileDropList(),
+        };
+        paste.Click += (_, _) => PasteFromClipboard();
+        menu.Items.Add(paste);
+        menu.PlacementTarget = this;
+        menu.IsOpen = true;
     }
 
     private void OnItemClicked(object sender, MouseButtonEventArgs e)

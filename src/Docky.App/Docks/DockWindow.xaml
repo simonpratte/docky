@@ -9,7 +9,10 @@
         ResizeMode="NoResize"
         ShowInTaskbar="False"
         ShowActivated="False"
-        UseLayoutRounding="True">
+        UseLayoutRounding="True"
+        AllowDrop="True"
+        DragOver="OnDockDragOver"
+        Drop="OnDockDrop">
     <Border Background="{StaticResource DockSurfaceBrush}"
             BorderBrush="{StaticResource DockBorderBrush}"
             BorderThickness="1"

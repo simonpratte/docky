@@ -14,8 +14,8 @@ Pick the first `[ ]` task whose dependencies are all `[x]`. One `[~]` at a time.
 
 ## Phase 1 — Launcher
 - [x] **T1.1** Items render and launch (apps) *(deps: CP-A)* — done 2026-06-11 (user: icons crisp, hover smooth; border AA noted → tweak + M2 styling)
-- [~] **T1.2** All item types + context menu *(deps: T1.1)* — started 2026-06-11
-- [ ] **T1.3** Add items by drag-and-drop and paste *(deps: T1.2)*
+- [x] **T1.2** All item types + context menu *(deps: T1.1)* — done 2026-06-11 (user confirmed menu behavior after 2 dismiss fixes)
+- [~] **T1.3** Add items by drag-and-drop and paste *(deps: T1.2)* — started 2026-06-11
 - [ ] **T1.4** Edit mode, reorder, dividers *(deps: T1.1)*
 - [ ] **T1.5** Dock positioning, multi-monitor, snapping *(deps: T1.4)*
 - [ ] **T1.6** Sizing modes and alignment *(deps: T1.4)* — resolves SPEC open decision (overflow)
