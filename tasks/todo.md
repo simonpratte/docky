@@ -1,0 +1,76 @@
+# Docky — Task Tracker
+
+**Read first:** [`plan.md`](plan.md) — agent protocol, task details, acceptance criteria. [`SPEC.md`](../SPEC.md) — requirements.
+**Status legend:** `[ ]` open · `[~]` in progress (add date + note) · `[x]` done (add date) · `[!]` blocked (explain in Notes)
+
+Pick the first `[ ]` task whose dependencies are all `[x]`. One `[~]` at a time. Update this file in the same session as the work.
+
+## Phase 0 — Skeleton
+- [x] **T0.1** Solution scaffold *(deps: —)* — done 2026-06-11
+- [ ] **T0.2** Tray-only application shell *(deps: T0.1)*
+- [ ] **T0.3** Dock window shell *(deps: T0.2)*
+- [ ] **T0.4** Config store + persisted dock position *(deps: T0.3)*
+- [ ] **CP-A** Phase 0 checkpoint — fresh-profile verification *(deps: T0.4)*
+
+## Phase 1 — Launcher
+- [ ] **T1.1** Items render and launch (apps) *(deps: CP-A)*
+- [ ] **T1.2** All item types + context menu *(deps: T1.1)*
+- [ ] **T1.3** Add items by drag-and-drop and paste *(deps: T1.2)*
+- [ ] **T1.4** Edit mode, reorder, dividers *(deps: T1.1)*
+- [ ] **T1.5** Dock positioning, multi-monitor, snapping *(deps: T1.4)*
+- [ ] **T1.6** Sizing modes and alignment *(deps: T1.4)* — resolves SPEC open decision (overflow)
+- [ ] **T1.7** Multiple docks *(deps: T1.5, T1.6)*
+- [ ] **T1.8** Per-monitor DPI pass *(deps: T1.7)*
+- [ ] **CP-B** Phase 1 checkpoint — daily-drivable launcher, user starts using it *(deps: T1.3, T1.8)*
+
+## Phase 2 — Customization
+- [ ] **T2.1** Per-dock style system *(deps: CP-B)*
+- [ ] **T2.2** Blur/acrylic backdrop (Win11) *(deps: T2.1)*
+- [ ] **T2.3** Hover feedback modes: highlight / magnify / none *(deps: T2.1)*
+- [ ] **T2.4** Settings window *(deps: T2.1)*
+- [ ] **T2.5** Style presets *(deps: T2.4)*
+- [ ] **T2.6** Layering modes + auto-hide *(deps: T2.1)*
+- [ ] **CP-C** Phase 2 checkpoint — showcase docks, user look-&-feel review *(deps: T2.2, T2.3, T2.5, T2.6)*
+
+## Phase 3 — Running apps (highest risk — re-read SPEC §14)
+- [ ] **T3.1** Window tracking service *(deps: CP-C)*
+- [ ] **T3.2** Window↔pin matching *(deps: T3.1)*
+- [ ] **T3.3** Running indicators *(deps: T3.2)*
+- [ ] **T3.4** Click-to-focus and window cycling *(deps: T3.3)*
+- [ ] **T3.5** Running-apps section *(deps: T3.4)*
+- [ ] **CP-D** Phase 3 checkpoint — half-day user soak *(deps: T3.5)*
+
+## Phase 4 — Polish & Win10
+- [ ] **T4.1** Motion & reduce-motion audit *(deps: CP-D)*
+- [ ] **T4.2** DPI & monitor edge-case hardening *(deps: CP-D)*
+- [ ] **T4.3** Windows 10 pass *(deps: CP-D)*
+- [ ] **T4.4** Start with Windows + remaining settings *(deps: CP-D)*
+- [ ] **T4.5** Stability & footprint pass *(deps: T4.1, T4.2, T4.3, T4.4)*
+- [ ] **CP-E** v1 checkpoint — user daily-drives with taskbar auto-hidden *(deps: T4.5)*
+
+## Phase 5 — Public packaging *(not planned yet — plan after CP-E)*
+
+---
+
+## Decisions
+Record here any choice the spec left open, with date and rationale. Update SPEC.md when a decision changes it.
+
+- *(none yet — first expected: T1.6 overflow behavior)*
+
+## Notes / blockers
+*(none)*
+
+---
+
+## Session log
+Newest entry on top. Format: `### YYYY-MM-DD — <agent/session>` then bullets: tasks touched, surprises, handoff notes.
+
+### 2026-06-11 — T0.1 solution scaffold
+- T0.1 done: sln + 5 projects, references wired, Directory.Build.props (nullable, warnings-as-errors, C# 12), git initialized, all ACs verified (clean build 0 warnings, 2 placeholder tests pass, Core has zero UI/interop refs).
+- Machine note: .NET SDK 10.0.301 installed; .NET 8 (8.0.28) runtime present, so net8.0 target per SPEC works. `dotnet new sln` on SDK 10 emits `.slnx` by default — recreated with `--format sln` to match the documented `Docky.sln`. Future agents: don't "upgrade" to slnx.
+- Template `Class1.cs` files deleted from Core/Interop; xunit template tests kept as the placeholder tests.
+- Next: T0.2 (tray-only shell, H.NotifyIcon.Wpf — pre-approved dependency).
+
+### 2026-06-11 — planning session
+- Created SPEC.md v0.2 (PRD reviewed with user: sizing modes + opt-in magnification added).
+- Created plan.md + this tracker. No code exists yet; next task is T0.1.
