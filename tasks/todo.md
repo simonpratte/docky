@@ -13,8 +13,8 @@ Pick the first `[ ]` task whose dependencies are all `[x]`. One `[~]` at a time.
 - [x] **CP-A** Phase 0 checkpoint — fresh-profile verification *(deps: T0.4)* — passed 2026-06-11
 
 ## Phase 1 — Launcher
-- [~] **T1.1** Items render and launch (apps) *(deps: CP-A)* — started 2026-06-11
-- [ ] **T1.2** All item types + context menu *(deps: T1.1)*
+- [x] **T1.1** Items render and launch (apps) *(deps: CP-A)* — done 2026-06-11 (user: icons crisp, hover smooth; border AA noted → tweak + M2 styling)
+- [~] **T1.2** All item types + context menu *(deps: T1.1)* — started 2026-06-11
 - [ ] **T1.3** Add items by drag-and-drop and paste *(deps: T1.2)*
 - [ ] **T1.4** Edit mode, reorder, dividers *(deps: T1.1)*
 - [ ] **T1.5** Dock positioning, multi-monitor, snapping *(deps: T1.4)*
@@ -64,6 +64,14 @@ Record here any choice the spec left open, with date and rationale. Update SPEC.
 
 ## Session log
 Newest entry on top. Format: `### YYYY-MM-DD — <agent/session>` then bullets: tasks touched, surprises, handoff notes.
+
+### 2026-06-11 — T1.2 all item types + context menu
+- T1.2 code complete + committed: FaviconCache (direct https://host/favicon.ico fetch, raw bytes cached per-host in %APPDATA%\Docky\icons, BitmapDecoder best-frame pick, null→themed globe glyph via TargetNullValue); ShellOperations.ShowProperties in Interop (ShellExecuteEx + SEE_MASK_INVOKEIDLIST — Process.Start can't do verbs needing idlists); launcher verbs (runas elevation, explorer /select reveal); per-item context menu built in code (admin entry apps-only, file-location/properties hidden for URLs); middle-click = plain Open; Remove with confirm + live collection update.
+- **Bug found & fixed:** item tooltips defaulted to Placement=Mouse and intercepted clicks when hovering before clicking (WindowFromPoint hit the tooltip popup). Now ToolTipService.Placement=Top, offset -8 — tooltips sit above the dock, out of the click path.
+- Border AA feedback from user → UseLayoutRounding=True on DockWindow; revisit properly in T2.1/T2.2 styling.
+- Verified live: github favicon fetched+cached (6.5KB), file item opened .txt (notepad), folder item opened Explorer (+1 window), URL item fired browser. 13/13 tests.
+- User to confirm: favicon visible on dock, context menu entries per type, middle-click, "Open as administrator" UAC.
+- Next: T1.3 drag-and-drop + paste (type inference in Core — unit-test it).
 
 ### 2026-06-11 — T1.1 items render and launch
 - T1.1 code complete + committed: DockItem/DockItemType in Core (string enums in JSON for hand-editing), ShellIcons in Interop (IShellItemImageFactory → GetDIBits → premultiplied BGRA byte[]; WPF-free so the boundary holds), IconCache in App (Task.Run + frozen BitmapSource, Pbgra32), item DataTemplate with hover highlight + tooltip, launch via Process.Start(UseShellExecute) — wraps ShellExecuteEx, handles runas verb later.

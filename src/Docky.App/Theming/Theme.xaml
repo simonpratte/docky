@@ -16,4 +16,22 @@
     <SolidColorBrush x:Key="TextPrimaryBrush" Color="{StaticResource TextPrimaryColor}" />
     <SolidColorBrush x:Key="TextSecondaryBrush" Color="{StaticResource TextSecondaryColor}" />
 
+    <!-- Globe glyph shown when an item has no extractable icon (offline favicon, missing target). -->
+    <DrawingImage x:Key="FallbackItemIcon">
+        <DrawingImage.Drawing>
+            <GeometryDrawing>
+                <GeometryDrawing.Pen>
+                    <Pen Brush="{StaticResource TextSecondaryBrush}" Thickness="1.5" />
+                </GeometryDrawing.Pen>
+                <GeometryDrawing.Geometry>
+                    <GeometryGroup>
+                        <EllipseGeometry Center="12,12" RadiusX="9" RadiusY="9" />
+                        <EllipseGeometry Center="12,12" RadiusX="4" RadiusY="9" />
+                        <LineGeometry StartPoint="3,12" EndPoint="21,12" />
+                    </GeometryGroup>
+                </GeometryDrawing.Geometry>
+            </GeometryDrawing>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+
 </ResourceDictionary>

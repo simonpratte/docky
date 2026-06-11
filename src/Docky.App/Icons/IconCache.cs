@@ -24,13 +24,14 @@ public static class IconCache
             return cached;
         }
 
-        var icon = await Task.Run(() => Load(path, item.CustomIconPath is not null, sizePx));
+        var icon = !string.IsNullOrEmpty(item.CustomIconPath)
+            ? await Task.Run(() => LoadImageFile(path))
+            : item.Type == DockItemType.Url
+                ? await FaviconCache.GetAsync(item.Target, sizePx)
+                : await Task.Run(() => LoadShellIcon(path, sizePx));
         Cache[key] = icon;
         return icon;
     }
-
-    private static ImageSource? Load(string path, bool isImageFile, int sizePx) =>
-        isImageFile ? LoadImageFile(path) : LoadShellIcon(path, sizePx);
 
     private static ImageSource? LoadShellIcon(string path, int sizePx)
     {

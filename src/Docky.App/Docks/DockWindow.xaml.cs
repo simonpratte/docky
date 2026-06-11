@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -22,7 +23,7 @@ public partial class DockWindow : Window
     private readonly DockConfig _config;
     private readonly Action<DockConfig> _save;
     private readonly DispatcherTimer _positionSaveTimer;
-    private readonly List<DockItemViewModel> _items;
+    private readonly ObservableCollection<DockItemViewModel> _items;
     private bool _moveMode;
 
     public DockWindow(DockConfig config, Action<DockConfig> save)
@@ -33,7 +34,8 @@ public partial class DockWindow : Window
         Left = config.Left;
         Top = config.Top;
 
-        _items = config.Items.Select(item => new DockItemViewModel(item, config.IconSize)).ToList();
+        _items = new ObservableCollection<DockItemViewModel>(
+            config.Items.Select(item => new DockItemViewModel(item, config.IconSize)));
         ItemsHost.ItemsSource = _items;
         RecomputeSize();
         Loaded += OnLoadedLoadIcons;
@@ -82,15 +84,74 @@ public partial class DockWindow : Window
 
     private void OnItemClicked(object sender, MouseButtonEventArgs e)
     {
-        if (_moveMode)
+        if (!_moveMode && sender is FrameworkElement { DataContext: DockItemViewModel vm })
+        {
+            DockItemLauncher.Launch(vm.Model);
+        }
+    }
+
+    private void OnItemMouseUp(object sender, MouseButtonEventArgs e)
+    {
+        // Middle-click = plain Open (FR-11/FR-13: stays "new instance" once running apps land).
+        if (e.ChangedButton == MouseButton.Middle && !_moveMode
+            && sender is FrameworkElement { DataContext: DockItemViewModel vm })
+        {
+            DockItemLauncher.Launch(vm.Model);
+        }
+    }
+
+    private void OnItemRightClicked(object sender, MouseButtonEventArgs e)
+    {
+        if (_moveMode || sender is not FrameworkElement { DataContext: DockItemViewModel vm } element)
         {
             return;
         }
 
-        if (sender is FrameworkElement { DataContext: DockItemViewModel vm })
+        var menu = BuildItemMenu(vm);
+        menu.PlacementTarget = element;
+        menu.IsOpen = true;
+        e.Handled = true;
+    }
+
+    private ContextMenu BuildItemMenu(DockItemViewModel vm)
+    {
+        var menu = new ContextMenu();
+        AddMenuItem(menu, "Open", () => DockItemLauncher.Launch(vm.Model));
+        if (vm.Model.Type == DockItemType.App)
         {
-            DockItemLauncher.Launch(vm.Model);
+            AddMenuItem(menu, "Open as administrator", () => DockItemLauncher.LaunchElevated(vm.Model));
         }
+        if (vm.Model.Type != DockItemType.Url)
+        {
+            AddMenuItem(menu, "Open file location", () => DockItemLauncher.RevealInExplorer(vm.Model));
+            AddMenuItem(menu, "Properties", () => ShellOperations.ShowProperties(vm.Model.Target));
+        }
+        menu.Items.Add(new Separator());
+        AddMenuItem(menu, "Remove", () => RemoveItem(vm));
+        return menu;
+    }
+
+    private static void AddMenuItem(ContextMenu menu, string header, Action action)
+    {
+        var item = new MenuItem { Header = header };
+        item.Click += (_, _) => action();
+        menu.Items.Add(item);
+    }
+
+    private void RemoveItem(DockItemViewModel vm)
+    {
+        var answer = MessageBox.Show(
+            $"Remove \"{vm.DisplayName}\" from this dock?", "Docky",
+            MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (answer != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        _config.Items.Remove(vm.Model);
+        _items.Remove(vm);
+        _save(_config);
+        RecomputeSize();
     }
 
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)

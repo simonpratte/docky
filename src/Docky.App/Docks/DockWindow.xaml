@@ -8,7 +8,8 @@
         Background="Transparent"
         ResizeMode="NoResize"
         ShowInTaskbar="False"
-        ShowActivated="False">
+        ShowActivated="False"
+        UseLayoutRounding="True">
     <Border Background="{StaticResource DockSurfaceBrush}"
             BorderBrush="{StaticResource DockBorderBrush}"
             BorderThickness="1"
@@ -29,7 +30,11 @@
                             Padding="8"
                             CornerRadius="6"
                             ToolTip="{Binding DisplayName}"
-                            MouseLeftButtonUp="OnItemClicked">
+                            ToolTipService.Placement="Top"
+                            ToolTipService.VerticalOffset="-8"
+                            MouseLeftButtonUp="OnItemClicked"
+                            MouseUp="OnItemMouseUp"
+                            MouseRightButtonUp="OnItemRightClicked">
                         <Border.Style>
                             <Style TargetType="Border">
                                 <Setter Property="Background" Value="Transparent" />
@@ -40,7 +45,7 @@
                                 </Style.Triggers>
                             </Style>
                         </Border.Style>
-                        <Image Source="{Binding Icon}"
+                        <Image Source="{Binding Icon, TargetNullValue={StaticResource FallbackItemIcon}}"
                                Width="{Binding IconSize}"
                                Height="{Binding IconSize}"
                                RenderOptions.BitmapScalingMode="HighQuality" />
