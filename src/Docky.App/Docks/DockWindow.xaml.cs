@@ -36,6 +36,7 @@ public partial class DockWindow : Window
     private DockItemViewModel? _dragItem;
     private FrameworkElement? _dragElement;
     private Point _dragStart;
+    private Point _grabOffset;
     private bool _dragging;
     private bool _removePending;
 
@@ -124,6 +125,8 @@ public partial class DockWindow : Window
         _dragItem = vm;
         _dragElement = element;
         _dragStart = e.GetPosition(this);
+        var origin = SlotOrigin(_items.IndexOf(vm));
+        _grabOffset = new Point(_dragStart.X - origin.X, _dragStart.Y - origin.Y);
         _dragging = false;
         _removePending = false;
         element.CaptureMouse();
@@ -138,32 +141,58 @@ public partial class DockWindow : Window
         }
 
         var pos = e.GetPosition(this);
-        if (!_dragging
-            && Math.Abs(pos.X - _dragStart.X) < DragStartThreshold
-            && Math.Abs(pos.Y - _dragStart.Y) < DragStartThreshold)
+        if (!_dragging)
         {
-            return;
+            if (Math.Abs(pos.X - _dragStart.X) < DragStartThreshold
+                && Math.Abs(pos.Y - _dragStart.Y) < DragStartThreshold)
+            {
+                return;
+            }
+
+            // Drag begins: lift the element into a cursor-following ghost.
+            _dragging = true;
+            _dragElement.RenderTransform = new TranslateTransform();
+            _dragElement.Opacity = 0.85;
+            if (VisualTreeHelper.GetParent(_dragElement) is UIElement container)
+            {
+                Panel.SetZIndex(container, 100);
+            }
         }
-        _dragging = true;
 
         var outside = pos.X < -RemoveDistance || pos.X > ActualWidth + RemoveDistance
                    || pos.Y < -RemoveDistance || pos.Y > ActualHeight + RemoveDistance;
         _removePending = outside;
-        _dragElement.Opacity = outside ? 0.35 : 1.0;
-        if (outside)
+        _dragElement.Opacity = outside ? 0.35 : 0.85;
+
+        if (!outside)
         {
-            return;
+            var current = _items.IndexOf(_dragItem);
+            var target = ReorderTargetIndex(_dragItem, pos.X);
+            if (target != current)
+            {
+                _items.Move(current, target);
+                var model = _config.Items[current];
+                _config.Items.RemoveAt(current);
+                _config.Items.Insert(target, model);
+            }
         }
 
-        var current = _items.IndexOf(_dragItem);
-        var target = ReorderTargetIndex(_dragItem, pos.X);
-        if (target != current)
+        // Glue the ghost to the cursor: offset from the slot the item currently occupies.
+        var slot = SlotOrigin(_items.IndexOf(_dragItem));
+        var transform = (TranslateTransform)_dragElement.RenderTransform;
+        transform.X = pos.X - _grabOffset.X - slot.X;
+        transform.Y = pos.Y - _grabOffset.Y - slot.Y;
+    }
+
+    /// <summary>Top-left of the slot at the given index, in window coordinates.</summary>
+    private Point SlotOrigin(int index)
+    {
+        var x = BorderPx / 2 + ChromePadding + ItemMargin;
+        for (var i = 0; i < index; i++)
         {
-            _items.Move(current, target);
-            var model = _config.Items[current];
-            _config.Items.RemoveAt(current);
-            _config.Items.Insert(target, model);
+            x += _items[i].SlotWidth + ItemMargin * 2;
         }
+        return new Point(x, BorderPx / 2 + ChromePadding);
     }
 
     /// <summary>
@@ -201,6 +230,11 @@ public partial class DockWindow : Window
             var removePending = _removePending;
             _dragElement!.ReleaseMouseCapture();
             _dragElement.Opacity = 1.0;
+            _dragElement.RenderTransform = null;
+            if (VisualTreeHelper.GetParent(_dragElement) is UIElement container)
+            {
+                Panel.SetZIndex(container, 0);
+            }
             _dragItem = null;
             _dragElement = null;
             _dragging = false;

@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using H.NotifyIcon;
 
@@ -9,15 +10,19 @@ namespace Docky.App.Tray;
 public sealed class TrayIconHost : IDisposable
 {
     private readonly TaskbarIcon _icon;
-
+    private readonly ImageSource _normalIcon;
+    private readonly ImageSource _editIcon;
     private MenuItem? _editModeItem;
 
     public TrayIconHost(Action<bool> onEditModeChanged, Action<bool> onPauseChanged)
     {
+        _normalIcon = BitmapFrame.Create(new Uri("pack://application:,,,/assets/docky.ico"));
+        _editIcon = RenderEditIcon();
+
         _icon = new TaskbarIcon
         {
             ToolTipText = "Docky",
-            IconSource = BitmapFrame.Create(new Uri("pack://application:,,,/assets/docky.ico")),
+            IconSource = _normalIcon,
             ContextMenu = BuildMenu(onEditModeChanged, onPauseChanged),
         };
 
@@ -40,8 +45,16 @@ public sealed class TrayIconHost : IDisposable
         menu.Items.Add(Stub("New dock"));
 
         var editMode = new MenuItem { Header = "Edit mode", IsCheckable = true };
-        editMode.Checked += (_, _) => onEditModeChanged(true);
-        editMode.Unchecked += (_, _) => onEditModeChanged(false);
+        editMode.Checked += (_, _) =>
+        {
+            SetEditVisual(true);
+            onEditModeChanged(true);
+        };
+        editMode.Unchecked += (_, _) =>
+        {
+            SetEditVisual(false);
+            onEditModeChanged(false);
+        };
         menu.Items.Add(editMode);
         _editModeItem = editMode;
 
@@ -60,6 +73,35 @@ public sealed class TrayIconHost : IDisposable
         return menu;
     }
 
-    // Disabled until each command's task wires it up (New dock: T1.7, Edit mode: T1.4, Settings: T2.4).
+    private void SetEditVisual(bool editMode)
+    {
+        _icon.IconSource = editMode ? _editIcon : _normalIcon;
+        _icon.ToolTipText = editMode ? "Docky — edit mode" : "Docky";
+    }
+
+    /// <summary>The normal icon with colors inverted: accent-filled bar, dark dots. Clearly "armed".</summary>
+    private static ImageSource RenderEditIcon()
+    {
+        var accent = Application.Current.Resources["AccentBrush"] as SolidColorBrush
+                     ?? new SolidColorBrush(Color.FromRgb(0x4F, 0xE3, 0xC1));
+        var dark = new SolidColorBrush(Color.FromRgb(0x16, 0x18, 0x1D));
+
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            dc.DrawRoundedRectangle(accent, null, new Rect(1, 8, 30, 16), 4, 4);
+            foreach (var x in new[] { 8.5, 16.0, 23.5 })
+            {
+                dc.DrawEllipse(dark, null, new Point(x, 16), 3.5, 3.5);
+            }
+        }
+
+        var bitmap = new RenderTargetBitmap(32, 32, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        bitmap.Freeze();
+        return bitmap;
+    }
+
+    // Disabled until each command's task wires it up (New dock: T1.7, Settings: T2.4).
     private static MenuItem Stub(string header) => new() { Header = header, IsEnabled = false };
 }

@@ -1,7 +1,9 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Media;
 using Docky.App.Docks;
 using Docky.Core.Configuration;
+using Docky.Interop;
 
 namespace Docky.App;
 
@@ -24,6 +26,16 @@ public partial class App : Application
         }
 
         base.OnStartup(e);
+
+        // Use the user's Windows accent color wherever the theme references AccentBrush
+        // (edit-mode outline, tray edit icon). Falls back to the theme teal if DWM says no.
+        if (DwmColors.GetColorizationColor() is { } argb)
+        {
+            var accent = Color.FromRgb((byte)(argb >> 16), (byte)(argb >> 8), (byte)argb);
+            var brush = new SolidColorBrush(accent);
+            brush.Freeze();
+            Resources["AccentBrush"] = brush;
+        }
 
         var store = new ConfigStore(Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Docky"));
