@@ -7,7 +7,7 @@ Pick the first `[ ]` task whose dependencies are all `[x]`. One `[~]` at a time.
 
 ## Phase 0 — Skeleton
 - [x] **T0.1** Solution scaffold *(deps: —)* — done 2026-06-11
-- [ ] **T0.2** Tray-only application shell *(deps: T0.1)*
+- [~] **T0.2** Tray-only application shell *(deps: T0.1)* — started 2026-06-11
 - [ ] **T0.3** Dock window shell *(deps: T0.2)*
 - [ ] **T0.4** Config store + persisted dock position *(deps: T0.3)*
 - [ ] **CP-A** Phase 0 checkpoint — fresh-profile verification *(deps: T0.4)*
@@ -64,6 +64,12 @@ Record here any choice the spec left open, with date and rationale. Update SPEC.
 
 ## Session log
 Newest entry on top. Format: `### YYYY-MM-DD — <agent/session>` then bullets: tasks touched, surprises, handoff notes.
+
+### 2026-06-11 — T0.2 tray-only shell
+- T0.2 code complete: TrayIconHost (H.NotifyIcon.Wpf), single-instance mutex, ShutdownMode=OnExplicitShutdown, MainWindow removed, placeholder assets/docky.ico (dark bar + 3 teal dots), menu stubs disabled until their tasks land.
+- **Dependency gotcha:** H.NotifyIcon.Wpf 2.4.x dropped net8.0 (ships net462/net10.0 only) → NU1701 with warnings-as-errors. Pinned **2.3.2** (last net8.0-windows version). Future agents: do not bump this package while we target net8.0.
+- Verified: no taskbar button / no main window (MainWindowHandle=0), single instance (2nd launch exits), tray icon present with "Docky" tooltip (visual, via screenshot), context menu opens. Exit-menu click pending user confirmation (computer-use can't click inside the unsigned dev app's own menu).
+- Next: T0.3 (dock window shell; also wire tray "Pause").
 
 ### 2026-06-11 — T0.1 solution scaffold
 - T0.1 done: sln + 5 projects, references wired, Directory.Build.props (nullable, warnings-as-errors, C# 12), git initialized, all ACs verified (clean build 0 warnings, 2 placeholder tests pass, Core has zero UI/interop refs).

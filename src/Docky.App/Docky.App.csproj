@@ -5,12 +5,22 @@
     <ProjectReference Include="..\Docky.Interop\Docky.Interop.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Pinned: 2.4.x dropped net8.0 assets (net462/net10.0 only). Last version with net8.0-windows support. -->
+    <PackageReference Include="H.NotifyIcon.Wpf" Version="2.3.2" />
+  </ItemGroup>
+
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <ApplicationIcon>..\..\assets\docky.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="..\..\assets\docky.ico" Link="assets\docky.ico" />
+  </ItemGroup>
 
 </Project>
