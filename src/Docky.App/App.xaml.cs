@@ -27,6 +27,26 @@ public partial class App : Application
 
         base.OnStartup(e);
 
+        // A tray utility must not die over a UI exception: log it and keep running.
+        // Rethrowing only for OutOfMemory/StackOverflow-class failures isn't possible here,
+        // so this is a blanket net; logs land in %APPDATA%\Docky\logs.
+        DispatcherUnhandledException += (_, args) =>
+        {
+            try
+            {
+                var logDir = Path.Combine(AppPaths.ConfigRoot, "logs");
+                Directory.CreateDirectory(logDir);
+                File.AppendAllText(
+                    Path.Combine(logDir, "errors.log"),
+                    $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {args.Exception}\n\n");
+            }
+            catch (IOException)
+            {
+                // Logging must never make things worse.
+            }
+            args.Handled = true;
+        };
+
         // Use the user's Windows accent color wherever the theme references AccentBrush
         // (edit-mode outline, tray edit icon). Falls back to the theme teal if DWM says no.
         if (DwmColors.GetColorizationColor() is { } argb)

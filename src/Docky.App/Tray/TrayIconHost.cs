@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -98,8 +99,17 @@ public sealed class TrayIconHost : IDisposable
 
         var bitmap = new RenderTargetBitmap(32, 32, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(visual);
-        bitmap.Freeze();
-        return bitmap;
+
+        // H.NotifyIcon can't convert RenderTargetBitmap (NotImplementedException);
+        // round-trip through PNG into a BitmapFrame, the same type the .ico resource yields.
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        var stream = new MemoryStream(); // stays alive for the frame's lazy decoder
+        encoder.Save(stream);
+        stream.Position = 0;
+        var frame = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+        frame.Freeze();
+        return frame;
     }
 
     // Disabled until each command's task wires it up (New dock: T1.7, Settings: T2.4).
