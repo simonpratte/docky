@@ -169,6 +169,36 @@ public sealed class ConfigStoreTests : IDisposable
     }
 
     [Fact]
+    public void DuplicateDock_CopiesEverything_WithFreshIdentities()
+    {
+        var source = new DockConfig
+        {
+            Name = "Original",
+            Monitor = @"\\.\DISPLAY2",
+            Left = 10,
+            Top = 20,
+            IconSize = 48,
+            SizeMode = DockSizeMode.Fixed,
+            FixedWidth = 700,
+            Locked = true,
+            Items = { new DockItem { Type = DockItemType.Url, Target = "https://example.com" } },
+        };
+
+        var clone = new ConfigStore(_root).DuplicateDock(source);
+
+        Assert.NotEqual(source.Id, clone.Id);
+        Assert.Equal("Original", clone.Name);
+        Assert.Equal(source.Monitor, clone.Monitor);
+        Assert.Equal(48, clone.IconSize);
+        Assert.Equal(DockSizeMode.Fixed, clone.SizeMode);
+        Assert.Equal(700, clone.FixedWidth);
+        Assert.True(clone.Locked);
+        var item = Assert.Single(clone.Items);
+        Assert.Equal("https://example.com", item.Target);
+        Assert.NotEqual(source.Items[0].Id, item.Id);
+    }
+
+    [Fact]
     public void LoadDocks_IgnoresTrashedDocks()
     {
         var store = new ConfigStore(_root);

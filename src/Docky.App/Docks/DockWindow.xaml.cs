@@ -29,6 +29,7 @@ public partial class DockWindow : Window
     private const double MinDockWidth = 120;
 
     private readonly DockConfig _config;
+    private readonly DockManager _manager;
     private readonly Action<DockConfig> _save;
     private readonly Func<bool> _snapEnabled;
     private readonly DispatcherTimer _positionSaveTimer;
@@ -49,12 +50,13 @@ public partial class DockWindow : Window
     private bool _dragging;
     private bool _removePending;
 
-    public DockWindow(DockConfig config, Action<DockConfig> save, Func<bool> snapEnabled)
+    public DockWindow(DockConfig config, DockManager manager)
     {
         InitializeComponent();
         _config = config;
-        _save = save;
-        _snapEnabled = snapEnabled;
+        _manager = manager;
+        _save = manager.SaveDock;
+        _snapEnabled = () => manager.SnapEnabled;
 
         _items = new ObservableCollection<DockItemViewModel>(
             config.Items.Select(item => new DockItemViewModel(item, config.IconSize)));
@@ -87,7 +89,12 @@ public partial class DockWindow : Window
         };
 
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
-        Closed += (_, _) => SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+        Closed += (_, _) =>
+        {
+            // A pending position save must not resurrect a deleted dock's file.
+            _positionSaveTimer.Stop();
+            SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+        };
     }
 
     // ---- Positioning: monitor-relative storage, snapping, display changes (FR-2, FR-3) ----
@@ -199,7 +206,7 @@ public partial class DockWindow : Window
         var (snappedLeft, snappedTop) = SnapSolver.Snap(
             new RectD(candidateLeft, candidateTop, right - left, bottom - top),
             new RectD(work.Left, work.Top, work.Width, work.Height),
-            [], // other docks become snap targets in T1.7
+            _manager.OtherDockRects(this, DpiScale),
             SnapThreshold * DpiScale);
 
         WindowMessages.WriteRect(
@@ -263,13 +270,18 @@ public partial class DockWindow : Window
         var slotHeight = _config.IconSize + ItemPadding * 2;
         AddButton.Height = slotHeight;
 
+        // Empty docks teach (SPEC §5): show the hint and keep room for it even when
+        // edit mode adds the "+" button to an otherwise empty dock.
+        EmptyHint.Visibility = _items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
         var contentWidth = _items.Sum(vm => vm.SlotWidth + ItemMargin * 2)
                            + (_editMode ? AddButtonWidth + ItemMargin * 2 : 0);
         var newWidth = _config.SizeMode switch
         {
             DockSizeMode.Percentage => HomeWorkAreaWidth() * _config.SizePercent / 100,
             DockSizeMode.Fixed => _config.FixedWidth,
-            _ => contentWidth == 0 ? EmptyDockWidth : BorderPx + ChromePadding * 2 + contentWidth,
+            _ when _items.Count == 0 => Math.Max(EmptyDockWidth, BorderPx + ChromePadding * 2 + contentWidth),
+            _ => BorderPx + ChromePadding * 2 + contentWidth,
         };
         newWidth = Math.Max(MinDockWidth, newWidth);
 
@@ -697,8 +709,36 @@ public partial class DockWindow : Window
         };
         menu.Items.Add(locked);
 
+        menu.Items.Add(new Separator());
+        AddMenuItem(menu, "Rename…", RenameDock);
+        AddMenuItem(menu, "Duplicate", () => _manager.Duplicate(_config));
+        AddMenuItem(menu, "Delete dock…", DeleteDock);
+
         menu.PlacementTarget = this;
         menu.IsOpen = true;
+    }
+
+    // ---- Dock lifecycle (FR-1) ----
+
+    private void RenameDock()
+    {
+        if (Dialogs.PromptWindow.Input("Dock name", _config.Name, okLabel: "Rename") is { } name
+            && !string.IsNullOrWhiteSpace(name))
+        {
+            _config.Name = name.Trim();
+            _save(_config);
+        }
+    }
+
+    private void DeleteDock()
+    {
+        if (Dialogs.PromptWindow.Confirm(
+                $"Delete \"{_config.Name}\"?",
+                "Its file is kept in the docks\\trash folder, so it can be restored by hand.",
+                okLabel: "Delete"))
+        {
+            _manager.Delete(this, _config);
+        }
     }
 
     // ---- Sizing modes and alignment (FR-4) ----

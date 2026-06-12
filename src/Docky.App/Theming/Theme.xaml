@@ -10,6 +10,7 @@
     <Color x:Key="TextSecondaryColor">#9BA1A8</Color>
 
     <SolidColorBrush x:Key="DockSurfaceBrush" Color="{StaticResource SurfaceColor}" Opacity="0.94" />
+    <SolidColorBrush x:Key="SurfaceDeepBrush" Color="{StaticResource SurfaceDeepColor}" />
     <SolidColorBrush x:Key="HoverBrush" Color="#14FFFFFF" />
     <SolidColorBrush x:Key="DockDividerBrush" Color="#3D9BA1A8" />
     <SolidColorBrush x:Key="DockBorderBrush" Color="{StaticResource BorderColor}" />

@@ -54,6 +54,23 @@ public sealed class ConfigStore
         WriteAtomic(Path.Combine(DocksDirectory, $"{dock.Id}.json"), dock);
 
     /// <summary>
+    /// Deep-copies a dock with fresh identities (FR-1 duplicate). Round-trips through
+    /// the serializer so properties added later are copied without touching this code.
+    /// The caller adjusts name/position and saves.
+    /// </summary>
+    public DockConfig DuplicateDock(DockConfig source)
+    {
+        var clone = JsonSerializer.Deserialize<DockConfig>(
+            JsonSerializer.Serialize(source, JsonOptions), JsonOptions)!;
+        clone.Id = Guid.NewGuid();
+        foreach (var item in clone.Items)
+        {
+            item.Id = Guid.NewGuid();
+        }
+        return clone;
+    }
+
+    /// <summary>
     /// Archives the dock's file to docks/trash/ instead of hard-deleting it
     /// (SPEC §13: never lose user docks). Never overwrites an earlier archive.
     /// </summary>

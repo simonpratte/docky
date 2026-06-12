@@ -27,6 +27,7 @@ public sealed class TrayIconHost : IDisposable
     private MenuItem? _editModeItem;
 
     public TrayIconHost(
+        Action onNewDock,
         Action<bool> onEditModeChanged,
         Action<bool> onPauseChanged,
         bool snapToEdges,
@@ -42,7 +43,7 @@ public sealed class TrayIconHost : IDisposable
         // own ShowContextMenu activates a window AFTER opening, and on the menu's first-ever
         // open (not loaded yet) it targets the tray's message window instead of the menu —
         // the popup treats that as an outside activation and instantly dismisses.
-        _menu = BuildMenu(onEditModeChanged, onPauseChanged, snapToEdges, onSnapChanged);
+        _menu = BuildMenu(onNewDock, onEditModeChanged, onPauseChanged, snapToEdges, onSnapChanged);
 
         _icon = new TaskbarIcon
         {
@@ -88,13 +89,25 @@ public sealed class TrayIconHost : IDisposable
     }
 
     private ContextMenu BuildMenu(
+        Action onNewDock,
         Action<bool> onEditModeChanged,
         Action<bool> onPauseChanged,
         bool snapToEdges,
         Action<bool> onSnapChanged)
     {
         var menu = new ContextMenu();
-        menu.Items.Add(Stub("New dock"));
+        var newDock = new MenuItem { Header = "New dock" };
+        newDock.Click += (_, _) =>
+        {
+            // A fresh dock is for arranging: flip the global edit toggle on first
+            // (SPEC §5 "spawns in edit mode"), then spawn so it inherits the mode.
+            if (_editModeItem is not null)
+            {
+                _editModeItem.IsChecked = true;
+            }
+            onNewDock();
+        };
+        menu.Items.Add(newDock);
 
         var editMode = new MenuItem { Header = "Edit mode", IsCheckable = true };
         editMode.Checked += (_, _) =>

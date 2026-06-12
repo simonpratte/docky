@@ -58,6 +58,7 @@ public partial class App : Application
         _docks.LoadAll();
 
         _trayIcon = new Tray.TrayIconHost(
+            onNewDock: () => _docks?.CreateDock(),
             onEditModeChanged: enabled => _docks?.SetEditMode(enabled),
             onPauseChanged: paused => _docks?.SetPaused(paused),
             snapToEdges: appConfig.SnapToEdges,

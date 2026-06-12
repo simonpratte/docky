@@ -76,6 +76,15 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                <TextBlock x:Name="EmptyHint"
+                           Text="Drag an app here"
+                           FontSize="12"
+                           FontStyle="Italic"
+                           Foreground="{StaticResource TextSecondaryBrush}"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           IsHitTestVisible="False"
+                           Visibility="Collapsed" />
                 <Border x:Name="OverflowIndicator"
                         HorizontalAlignment="Right"
                         VerticalAlignment="Center"

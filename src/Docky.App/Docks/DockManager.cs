@@ -1,5 +1,7 @@
 using System.Windows;
+using System.Windows.Media;
 using Docky.Core.Configuration;
+using Docky.Interop;
 
 namespace Docky.App.Docks;
 
@@ -40,6 +42,54 @@ public sealed class DockManager
         }
     }
 
+    public bool SnapEnabled => _snapEnabled();
+
+    /// <summary>Every other visible dock's rect in screen pixels, as snap targets (FR-2).</summary>
+    public IReadOnlyList<Core.Layout.RectD> OtherDockRects(DockWindow exclude, double dpiScale) =>
+        _windows
+            .Where(window => window != exclude && window.IsVisible)
+            .Select(window => new Core.Layout.RectD(
+                window.Left * dpiScale, window.Top * dpiScale,
+                window.Width * dpiScale, window.Height * dpiScale))
+            .ToList();
+
+    public void SaveDock(DockConfig dock) => _store.SaveDock(dock);
+
+    /// <summary>Clones a dock (items + style), offset so the copy is visibly its own window.</summary>
+    public void Duplicate(DockConfig source)
+    {
+        var clone = _store.DuplicateDock(source);
+        clone.Name = source.Name + " copy";
+        clone.Left += 24;
+        clone.Top += 24;
+        _store.SaveDock(clone);
+        OpenWindow(clone);
+    }
+
+    /// <summary>Archives the dock's file to docks/trash/ and closes its window.</summary>
+    public void Delete(DockWindow window, DockConfig config)
+    {
+        _store.DeleteDock(config);
+        window.Close();
+    }
+
+    /// <summary>Creates a new empty dock near the cursor (FR-1; caller enables edit mode).</summary>
+    public void CreateDock()
+    {
+        var (cursorX, cursorY) = NativeCursor.GetPosition();
+        var scale = SystemDpiScale();
+        var dock = new DockConfig
+        {
+            // Monitor stays null (absolute DIPs): the window adopts the monitor under
+            // the cursor on first load, the same path legacy configs take. Off-screen
+            // coordinates get clamped into the work area there too.
+            Left = cursorX / scale - 80,
+            Top = cursorY / scale + 16,
+        };
+        _store.SaveDock(dock);
+        OpenWindow(dock);
+    }
+
     public void SetEditMode(bool enabled)
     {
         _editMode = enabled;
@@ -60,7 +110,7 @@ public sealed class DockManager
 
     private void OpenWindow(DockConfig config)
     {
-        var window = new DockWindow(config, _store.SaveDock, _snapEnabled);
+        var window = new DockWindow(config, this);
         _windows.Add(window);
         window.Closed += (_, _) => _windows.Remove(window);
         window.Show();
@@ -73,6 +123,10 @@ public sealed class DockManager
             window.Visibility = Visibility.Hidden;
         }
     }
+
+    /// <summary>Until per-monitor DPI lands (T1.8), every window shares the system DPI.</summary>
+    private double SystemDpiScale() =>
+        _windows.FirstOrDefault() is { } window ? VisualTreeHelper.GetDpi(window).DpiScaleX : 1.0;
 
     private static DockConfig CreateDefaultDockConfig()
     {

@@ -1,0 +1,79 @@
+<Window x:Class="Docky.App.Dialogs.PromptWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Docky"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        SizeToContent="WidthAndHeight"
+        ShowInTaskbar="False"
+        Topmost="True"
+        WindowStartupLocation="CenterScreen"
+        UseLayoutRounding="True"
+        MouseLeftButtonDown="OnDragArea">
+    <Window.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+            <Setter Property="MinWidth" Value="72" />
+            <Setter Property="Padding" Value="12,5" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Surface"
+                                Background="{StaticResource SurfaceDeepBrush}"
+                                BorderBrush="{StaticResource DockBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Surface" Property="Background" Value="{StaticResource HoverBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+    <Border Background="{StaticResource DockSurfaceBrush}"
+            BorderBrush="{StaticResource DockBorderBrush}"
+            BorderThickness="1"
+            CornerRadius="10"
+            Padding="20,16"
+            MinWidth="300">
+        <StackPanel>
+            <TextBlock x:Name="MessageText"
+                       Foreground="{StaticResource TextPrimaryBrush}"
+                       FontSize="13"
+                       TextWrapping="Wrap"
+                       MaxWidth="340" />
+            <TextBlock x:Name="DetailText"
+                       Foreground="{StaticResource TextSecondaryBrush}"
+                       FontSize="11.5"
+                       TextWrapping="Wrap"
+                       MaxWidth="340"
+                       Margin="0,6,0,0"
+                       Visibility="Collapsed" />
+            <TextBox x:Name="InputBox"
+                     Margin="0,12,0,0"
+                     Padding="6,4"
+                     FontSize="13"
+                     Background="{StaticResource SurfaceDeepBrush}"
+                     Foreground="{StaticResource TextPrimaryBrush}"
+                     CaretBrush="{StaticResource TextPrimaryBrush}"
+                     BorderBrush="{StaticResource DockBorderBrush}"
+                     SelectionBrush="{StaticResource AccentBrush}"
+                     Visibility="Collapsed" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+                <Button x:Name="OkButton" Content="OK" IsDefault="True" Click="OnOk" />
+                <Button Content="Cancel" IsCancel="True" Margin="8,0,0,0" />
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>
