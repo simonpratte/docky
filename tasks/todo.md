@@ -67,6 +67,11 @@ Record here any choice the spec left open, with date and rationale. Update SPEC.
 ## Session log
 Newest entry on top. Format: `### YYYY-MM-DD — <agent/session>` then bullets: tasks touched, surprises, handoff notes.
 
+### 2026-06-12 — T1.8 primary-monitor verification (user report was pre-fix build)
+- User reported the bottom-snapped main dock going partially behind the taskbar at 150% and not restoring at 100% — **on the PRIMARY monitor** (their Settings "display 2" = our `\\.\DISPLAY1`, the 2560×1440; Settings numbering ≠ GDI device names — gotcha for future agents). Their test ran on the build BEFORE the round-2 fixes; the stale 37px-up position was leftover session state (configs were intact — the displacement guard had protected them) and a restart self-healed it.
+- Re-drilled the full cycle on the primary with instrumentation: at 150% docks sit flush above the now-taller taskbar (1257 = 1368−111, displaced=true), restore at 100% is byte-exact (1096/828, 1318). Event order on primary differs (DisplaySettingsChanged BEFORE WM_DPICHANGED, reverse of the secondary) — the fix handles both orders. No code changes needed this round.
+- **Known limitation (by design, recorded):** positions are home-monitor DIP offsets, so a dock centered at 100% sits right-of-center at 150% (offset×1.5 while the work area's px width is fixed) — clamped on-screen, returns exactly. True "keep me bottom-center" needs edge/center anchoring semantics — candidates: fold into T2.6 (layering/positioning) or T4.2. Revisit if it bothers daily use.
+
 ### 2026-06-12 — T1.8 user-pass round 2: snap gaps + scale-change displacement
 - **User report 1 (snapped docks drift apart on edit-mode exit):** RecomputeSize re-centered unconditionally. New `ShiftForResize`: an edge flush (≤2px) against a neighbor dock or the work-area edge stays anchored; otherwise center holds. Verified robotically: two bottom-snapped abutting docks stay glued through edit on/off, free docks still center.
 - **User report 2 (lower-third docks vanish entering edit mode at 150%):** the recenter (and grip drag) wrote **WPF `Left`, whose DIP→px mapping is unreliable for layered windows on scaled monitors** — both now position in px via WindowGeometry. Rule going forward: NEVER write WPF Left/Top on dock windows; pixels only.
