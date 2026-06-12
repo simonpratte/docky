@@ -19,7 +19,7 @@ Pick the first `[ ]` task whose dependencies are all `[x]`. One `[~]` at a time.
 - [x] **T1.4** Edit mode, reorder, dividers *(deps: T1.1)* — done 2026-06-11 (user confirmed reorder, drag-off remove, "+", locked, tray indicator)
 - [x] **T1.5** Dock positioning, multi-monitor, snapping *(deps: T1.4)* — done 2026-06-11 (restart + unplug/replug verified live on 2 monitors; snap drag = user spot-check)
 - [x] **T1.6** Sizing modes and alignment *(deps: T1.4)* — done 2026-06-11 (user confirmed sizes + alignment + auto-fit greying)
-- [~] **T1.7** Multiple docks *(deps: T1.5, T1.6)* — 2026-06-11 code complete + robotic lifecycle pass; user to verify visuals (hint, dialogs, edit-mode spawn, dock-to-dock snap)
+- [x] **T1.7** Multiple docks *(deps: T1.5, T1.6)* — done 2026-06-12 (user confirmed full lifecycle; duplicate-offset fix after user report)
 - [ ] **T1.8** Per-monitor DPI pass *(deps: T1.7)*
 - [ ] **CP-B** Phase 1 checkpoint — daily-drivable launcher, user starts using it *(deps: T1.3, T1.8)*
 
@@ -66,6 +66,10 @@ Record here any choice the spec left open, with date and rationale. Update SPEC.
 
 ## Session log
 Newest entry on top. Format: `### YYYY-MM-DD — <agent/session>` then bullets: tasks touched, surprises, handoff notes.
+
+### 2026-06-12 — T1.7 closed (user pass + duplicate-offset fix)
+- User confirmed the full T1.7 lifecycle works. One report: **duplicating an edge-snapped dock hid the copy behind the original** — the +24/+24 offset got clamped back onto the source by ApplyStoredPosition. Fix: the clone now offsets 100 DIPs toward its monitor's vertical center (top-half docks go down, bottom-half go up; headless fallback keeps +24). Verified robotically on the real bottom-snapped dock: copy landed exactly 100 above / 24 right; deleted the test copy via the confirm-dialog path afterwards (also re-exercised delete→trash). T1.7 → done.
+- Next: T1.8 (per-monitor DPI pass). Carry-over from yesterday's log: the persisted edit-mode recentering quirk (±21px on kill mid-edit) is worth folding into T1.8/T4.2.
 
 ### 2026-06-11 — T1.7 multiple docks (code complete)
 - T1.7 in 4 slices, all committed: (1) `ConfigStore.DeleteDock` archives to `docks/trash/` (collision-safe, never overwrites an earlier archive) + `DockManager` owning all windows — App now loads every dock file; (2) tray "New dock" spawns near cursor via the legacy `Monitor=null` adoption path + flips global edit mode on so the new dock inherits it; "Drag an app here" hint visible whenever a dock has 0 items; (3) background menu Rename…/Duplicate/Delete dock… — `Dialogs/PromptWindow` is a themed unowned modal activated explicitly (a NOACTIVATE owner pushes MessageBox behind everything, T1.3 finding); `ConfigStore.DuplicateDock` clones via serializer round-trip (fresh ids) so future style fields can't be missed; (4) other docks feed `SnapSolver` as snap targets via `DockManager.OtherDockRects`.
