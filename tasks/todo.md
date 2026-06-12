@@ -21,7 +21,7 @@ Pick the first `[ ]` task whose dependencies are all `[x]`. One `[~]` at a time.
 - [x] **T1.6** Sizing modes and alignment *(deps: T1.4)* — done 2026-06-11 (user confirmed sizes + alignment + auto-fit greying)
 - [x] **T1.7** Multiple docks *(deps: T1.5, T1.6)* — done 2026-06-12 (user confirmed full lifecycle; duplicate-offset fix after user report)
 - [x] **T1.8** Per-monitor DPI pass *(deps: T1.7)* — done 2026-06-12 (user confirmed after 3 fix rounds: drag crossing, snap anchoring, scale-displacement guard)
-- [ ] **CP-B** Phase 1 checkpoint — daily-drivable launcher, user starts using it *(deps: T1.3, T1.8)*
+- [~] **CP-B** Phase 1 checkpoint — daily-drivable launcher, user starts using it *(deps: T1.3, T1.8)* — 2026-06-12 fresh-profile pass done; user daily-driving, friction notes below
 
 ## Phase 2 — Customization
 - [ ] **T2.1** Per-dock style system *(deps: CP-B)*
@@ -59,6 +59,11 @@ Record here any choice the spec left open, with date and rationale. Update SPEC.
 - **2026-06-11 (T1.3):** .lnk files are always classified as App items regardless of link target; ShellExecute launches them correctly either way.
 - **2026-06-11 (T1.6, resolves SPEC open decision):** overflow in percentage/fixed docks = **clip to whole items + "»" indicator** (tooltip shows hidden count). Scroll rejected: a desktop surface shouldn't capture wheel input, partial icons look broken. SPEC.md FR-4/§12 updated.
 
+## CP-B friction notes (daily driving)
+User: add anything that annoys you while daily-driving here — however small. These seed Phase 2.
+
+- *(none yet)*
+
 ## Notes / blockers
 - **User request (2026-06-11):** docks must survive Show Desktop / Win+D (currently the raised desktop covers them; only refocusing an app brings them back). Covered by T2.6 desktop-pinned layering (HWND_BOTTOM reassertion) — treat as a priority within T2.6, and consider whether desktop-pinned should be the default layering.
 
@@ -66,6 +71,10 @@ Record here any choice the spec left open, with date and rationale. Update SPEC.
 
 ## Session log
 Newest entry on top. Format: `### YYYY-MM-DD — <agent/session>` then bullets: tasks touched, surprises, handoff notes.
+
+### 2026-06-12 — CP-B fresh-profile verification (passed)
+- Backed up the live profile, ran the M1 fresh-profile cycle robotically: first launch creates exactly one empty default dock bottom-center of the primary (1200,1302 / 160×74) with one dock json; clipboard → background menu → "Paste item" added notepad (dock auto-fit 160→120); restart persisted item + position; `dotnet test` 53/53 green. Profile restored afterwards — user's 3 docks back at their exact spots.
+- CP-B is now `[~]`: the remaining gate is real usage. User builds/keeps their daily dock through the UI and files friction notes in the new "CP-B friction notes" section above. Mark CP-B done (and Phase 1 complete) once they're actively daily-driving without blockers; friction items become Phase 2 input.
 
 ### 2026-06-12 — T1.8 closed (user confirmed)
 - User confirmed the 150% round-trip on their primary works. T1.8 → done. Phase 1 tasks complete; **next is CP-B** (fresh-profile checkpoint: user builds a real dock entirely through the UI — browser, editor, two folders, two URLs — restarts, and starts daily-driving; friction notes go in this file).
