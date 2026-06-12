@@ -41,7 +41,7 @@ public partial class DockWindow : Window
     private bool _applyingPosition; // programmatic placement in progress
     private (double X, double Y)? _moveGrabOffset; // cursor minus window origin (px) during a move loop
     private AlignedRowPanel? _itemsPanel;
-    private (double CursorX, double Left, double Width, bool LeftSide)? _gripDrag;
+    private (double CursorPxX, double LeftPx, double WidthDip, bool LeftSide)? _gripDrag;
 
     private DockItemViewModel? _dragItem;
     private FrameworkElement? _dragElement;
@@ -146,11 +146,17 @@ public partial class DockWindow : Window
             }
 
             var home = MonitorLayout.ByDevice(monitors, _config.Monitor);
-            _displaced = home is null;
             var target = home ?? MonitorLayout.Primary(monitors);
             var work = target.PxWorkArea;
-            var x = Clamp(work.Left + _config.Left * target.Scale, work.Left, work.Right - px.Width);
-            var y = Clamp(work.Top + _config.Top * target.Scale, work.Top, work.Bottom - px.Height);
+            var rawX = work.Left + _config.Left * target.Scale;
+            var rawY = work.Top + _config.Top * target.Scale;
+            var x = Clamp(rawX, work.Left, work.Right - px.Width);
+            var y = Clamp(rawY, work.Top, work.Bottom - px.Height);
+            // Displaced = not where the config says (home monitor gone, or the stored
+            // spot doesn't fit at the current scale and got clamped). While displaced,
+            // position saves are suppressed so the parked spot never overwrites the
+            // stored home; an explicit user drag re-homes and clears the flag.
+            _displaced = home is null || Math.Abs(x - rawX) > 1 || Math.Abs(y - rawY) > 1;
             WindowGeometry.SetPosition(hwnd, (int)Math.Round(x), (int)Math.Round(y));
         }
         finally
@@ -255,17 +261,11 @@ public partial class DockWindow : Window
     private void OnDisplaySettingsChanged(object? sender, EventArgs e) =>
         Dispatcher.BeginInvoke(() =>
         {
-            // Flush any pending user move first so it isn't lost, then re-resolve the home
-            // monitor: restores docks when their monitor returns, parks them when it left.
-            if (_positionSaveTimer.IsEnabled)
-            {
-                _positionSaveTimer.Stop();
-                if (!_displaced)
-                {
-                    SyncConfigPosition();
-                    _save(_config);
-                }
-            }
+            // Discard (don't flush) any pending position save: around a display change
+            // it is almost always a transient from the change itself (OS/DPI-driven
+            // moves), and committing it corrupts the stored home. Real user moves
+            // already saved on drag release.
+            _positionSaveTimer.Stop();
             RecomputeSize(); // percentage docks re-span their monitor's new resolution
             ApplyStoredPosition();
             // RecomputeSize's recentering ran outside the _applyingPosition guard and armed
@@ -320,11 +320,56 @@ public partial class DockWindow : Window
 
         if (IsLoaded && !double.IsNaN(Width) && Math.Abs(newWidth - Width) > 0.1)
         {
-            // Grow/shrink symmetrically: keep the dock's center where the user put it.
-            Left += (Width - newWidth) / 2;
+            ShiftForResize(Width, newWidth);
         }
         Width = newWidth;
         Height = BorderPx + ChromePadding * 2 + slotHeight;
+    }
+
+    /// <summary>
+    /// Repositions for a width change: an edge lying flush against a neighbor dock or
+    /// the work-area edge stays anchored (so snapped-together docks don't drift apart);
+    /// otherwise the dock keeps its center. Pixel-space — WPF's Left setter maps DIPs
+    /// to pixels unreliably for layered windows on scaled monitors.
+    /// </summary>
+    private void ShiftForResize(double oldWidthDip, double newWidthDip)
+    {
+        const double flushTolerancePx = 2;
+        var hwnd = Hwnd;
+        if (hwnd == 0 || WindowGeometry.GetBounds(hwnd) is not { } px)
+        {
+            return;
+        }
+
+        var deltaPx = (oldWidthDip - newWidthDip) * DpiScale; // positive when shrinking
+        var shift = deltaPx / 2;
+        var monitors = Monitors.GetAll();
+        if (monitors.Count > 0)
+        {
+            var centerX = px.Left + px.Width / 2.0;
+            var centerY = px.Top + px.Height / 2.0;
+            var work = (monitors.FirstOrDefault(m =>
+                centerX >= m.Bounds.Left && centerX < m.Bounds.Right
+                && centerY >= m.Bounds.Top && centerY < m.Bounds.Bottom) ?? monitors[0]).WorkArea;
+            var neighbors = _manager.OtherDockRects(this);
+            var leftFlush = Math.Abs(px.Left - work.Left) <= flushTolerancePx
+                            || neighbors.Any(n => Math.Abs(px.Left - n.Right) <= flushTolerancePx);
+            var rightFlush = Math.Abs(px.Left + px.Width - work.Right) <= flushTolerancePx
+                             || neighbors.Any(n => Math.Abs(px.Left + px.Width - n.Left) <= flushTolerancePx);
+            if (leftFlush && !rightFlush)
+            {
+                shift = 0;
+            }
+            else if (rightFlush && !leftFlush)
+            {
+                shift = deltaPx;
+            }
+        }
+
+        if (Math.Abs(shift) >= 1)
+        {
+            WindowGeometry.SetPosition(hwnd, (int)Math.Round(px.Left + shift), px.Top);
+        }
     }
 
     private double HomeWorkAreaWidth()
@@ -851,8 +896,12 @@ public partial class DockWindow : Window
 
     private void OnGripMouseDown(object sender, MouseButtonEventArgs e)
     {
+        if (PxBounds is not { } px)
+        {
+            return;
+        }
         var (cursorX, _) = NativeCursor.GetPosition();
-        _gripDrag = (cursorX / DpiScale, Left, Width, ReferenceEquals(sender, LeftGrip));
+        _gripDrag = (cursorX, px.Left, Width, ReferenceEquals(sender, LeftGrip));
         ((UIElement)sender).CaptureMouse();
         e.Handled = true; // keep the window-level DragMove out of it
     }
@@ -865,11 +914,14 @@ public partial class DockWindow : Window
         }
 
         var (cursorX, _) = NativeCursor.GetPosition();
-        var delta = cursorX / DpiScale - drag.CursorX;
-        var newWidth = Math.Max(MinDockWidth, drag.LeftSide ? drag.Width - delta : drag.Width + delta);
-        if (drag.LeftSide)
+        var scale = DpiScale;
+        var deltaDip = (cursorX - drag.CursorPxX) / scale;
+        var newWidth = Math.Max(MinDockWidth, drag.LeftSide ? drag.WidthDip - deltaDip : drag.WidthDip + deltaDip);
+        if (drag.LeftSide && PxBounds is { } px)
         {
-            Left = drag.Left + (drag.Width - newWidth); // anchor the right edge
+            // Anchor the right edge, in pixels (WPF's Left setter is unreliable here).
+            var newLeftPx = drag.LeftPx + (drag.WidthDip - newWidth) * scale;
+            WindowGeometry.SetPosition(Hwnd, (int)Math.Round(newLeftPx), (int)Math.Round(px.Top));
         }
         Width = newWidth;
     }
@@ -948,13 +1000,48 @@ public partial class DockWindow : Window
         var hwnd = Hwnd;
         Dispatcher.BeginInvoke(() =>
         {
-            if (WindowGeometry.GetBounds(hwnd) is { } px)
+            if (WindowGeometry.GetBounds(hwnd) is not { } px)
+            {
+                return;
+            }
+
+            _applyingPosition = true;
+            try
             {
                 WindowGeometry.SetBounds(hwnd, px.Left, px.Top,
                     (int)Math.Round(Width * newDpi.DpiScaleX),
                     (int)Math.Round(Height * newDpi.DpiScaleY));
             }
+            finally
+            {
+                _applyingPosition = false;
+            }
+            // The resize makes WPF recompute Left/Top, arming the save timer with a
+            // transient DPI-change position — committing that corrupts the stored home.
+            _positionSaveTimer.Stop();
+
+            // Same-monitor scale change: re-derive the (possibly clamped) position with
+            // the NEW size — the display-change handler may have clamped using the old
+            // height. Skipped while dragging (the move loop owns the position) and when
+            // the window isn't on its home monitor (parked docks stay parked; a window
+            // mid-re-home keeps its pending position sync).
+            if (_moveGrabOffset is null && CurrentMonitorDevice() == _config.Monitor)
+            {
+                ApplyStoredPosition();
+            }
         });
+    }
+
+    private string? CurrentMonitorDevice()
+    {
+        if (PxBounds is not { } px)
+        {
+            return null;
+        }
+        var monitors = MonitorLayout.GetAll();
+        return monitors.Count == 0
+            ? null
+            : MonitorLayout.ContainingPx(monitors, px.Left + px.Width / 2, px.Top + px.Height / 2).Device;
     }
 
     // Docks are desktop fixtures: refuse minimize/maximize from Win+M, "minimize all" tools, etc.
