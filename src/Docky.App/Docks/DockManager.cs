@@ -60,8 +60,22 @@ public sealed class DockManager
     {
         var clone = _store.DuplicateDock(source);
         clone.Name = source.Name + " copy";
+        // Offset vertically toward the monitor's center: a plain +24/+24 gets clamped
+        // straight back onto an edge-snapped source, hiding the copy behind it
+        // (user report, 2026-06-11). Top is relative to the work area when Monitor is set.
+        var monitors = MonitorLayout.GetAll(SystemDpiScale());
+        if (monitors.Count == 0)
+        {
+            clone.Top += 24; // headless transition (RDP, sleep): any offset will do
+        }
+        else
+        {
+            var area = ((clone.Monitor is { } device ? MonitorLayout.ByDevice(monitors, device) : null)
+                        ?? MonitorLayout.Primary(monitors)).WorkArea;
+            var relativeTop = clone.Monitor is null ? clone.Top - area.Y : clone.Top;
+            clone.Top += relativeTop < area.Height / 2 ? 100 : -100;
+        }
         clone.Left += 24;
-        clone.Top += 24;
         _store.SaveDock(clone);
         OpenWindow(clone);
     }
