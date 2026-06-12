@@ -19,4 +19,15 @@ public sealed class MonitorsTests
             Assert.True(m.WorkArea.Height > 0, $"Work-area height was {m.WorkArea.Height}");
         });
     }
+
+    [Fact]
+    public void GetAll_ReportsPlausiblePerMonitorDpi()
+    {
+        // Windows scale settings run 100%..500%, i.e. effective DPI 96..480.
+        Assert.All(Monitors.GetAll(), m =>
+        {
+            Assert.InRange(m.Dpi, 96u, 480u);
+            Assert.InRange(m.Scale, 1.0, 5.0);
+        });
+    }
 }

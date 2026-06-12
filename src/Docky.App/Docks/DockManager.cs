@@ -1,5 +1,4 @@
 using System.Windows;
-using System.Windows.Media;
 using Docky.Core.Configuration;
 using Docky.Interop;
 
@@ -45,12 +44,12 @@ public sealed class DockManager
     public bool SnapEnabled => _snapEnabled();
 
     /// <summary>Every other visible dock's rect in screen pixels, as snap targets (FR-2).</summary>
-    public IReadOnlyList<Core.Layout.RectD> OtherDockRects(DockWindow exclude, double dpiScale) =>
+    public IReadOnlyList<Core.Layout.RectD> OtherDockRects(DockWindow exclude) =>
         _windows
             .Where(window => window != exclude && window.IsVisible)
-            .Select(window => new Core.Layout.RectD(
-                window.Left * dpiScale, window.Top * dpiScale,
-                window.Width * dpiScale, window.Height * dpiScale))
+            .Select(window => window.PxBounds)
+            .Where(bounds => bounds.HasValue)
+            .Select(bounds => bounds!.Value)
             .ToList();
 
     public void SaveDock(DockConfig dock) => _store.SaveDock(dock);
@@ -62,18 +61,16 @@ public sealed class DockManager
         clone.Name = source.Name + " copy";
         // Offset vertically toward the monitor's center: a plain +24/+24 gets clamped
         // straight back onto an edge-snapped source, hiding the copy behind it
-        // (user report, 2026-06-11). Top is relative to the work area when Monitor is set.
-        var monitors = MonitorLayout.GetAll(SystemDpiScale());
-        if (monitors.Count == 0)
+        // (user report, 2026-06-11). Top is home-monitor-relative DIPs when Monitor is set.
+        var monitors = MonitorLayout.GetAll();
+        var home = clone.Monitor is { } device ? MonitorLayout.ByDevice(monitors, device) : null;
+        if (home is null)
         {
-            clone.Top += 24; // headless transition (RDP, sleep): any offset will do
+            clone.Top += 24; // unhomed (legacy config) or headless: any offset will do
         }
         else
         {
-            var area = ((clone.Monitor is { } device ? MonitorLayout.ByDevice(monitors, device) : null)
-                        ?? MonitorLayout.Primary(monitors)).WorkArea;
-            var relativeTop = clone.Monitor is null ? clone.Top - area.Y : clone.Top;
-            clone.Top += relativeTop < area.Height / 2 ? 100 : -100;
+            clone.Top += clone.Top < home.DipWorkAreaHeight / 2 ? 100 : -100;
         }
         clone.Left += 24;
         _store.SaveDock(clone);
@@ -91,15 +88,23 @@ public sealed class DockManager
     public void CreateDock()
     {
         var (cursorX, cursorY) = NativeCursor.GetPosition();
-        var scale = SystemDpiScale();
-        var dock = new DockConfig
+        var monitors = MonitorLayout.GetAll();
+        var dock = new DockConfig();
+        if (monitors.Count == 0)
         {
-            // Monitor stays null (absolute DIPs): the window adopts the monitor under
-            // the cursor on first load, the same path legacy configs take. Off-screen
-            // coordinates get clamped into the work area there too.
-            Left = cursorX / scale - 80,
-            Top = cursorY / scale + 16,
-        };
+            // Headless: store raw values unhomed; adopted on the next display change.
+            dock.Left = cursorX - 80;
+            dock.Top = cursorY + 16;
+        }
+        else
+        {
+            // Home it on the monitor under the cursor, offsets in that monitor's DIPs.
+            // A cursor over the taskbar lands outside the work area; placement clamps it in.
+            var monitor = MonitorLayout.ContainingPx(monitors, cursorX, cursorY);
+            dock.Monitor = monitor.Device;
+            dock.Left = (cursorX - monitor.PxWorkArea.Left) / monitor.Scale - 80;
+            dock.Top = (cursorY - monitor.PxWorkArea.Top) / monitor.Scale + 16;
+        }
         _store.SaveDock(dock);
         OpenWindow(dock);
     }
@@ -137,10 +142,6 @@ public sealed class DockManager
             window.Visibility = Visibility.Hidden;
         }
     }
-
-    /// <summary>Until per-monitor DPI lands (T1.8), every window shares the system DPI.</summary>
-    private double SystemDpiScale() =>
-        _windows.FirstOrDefault() is { } window ? VisualTreeHelper.GetDpi(window).DpiScaleX : 1.0;
 
     private static DockConfig CreateDefaultDockConfig()
     {

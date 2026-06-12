@@ -62,7 +62,8 @@ public partial class DockWindow : Window
             config.Items.Select(item => new DockItemViewModel(item, config.IconSize)));
         ItemsHost.ItemsSource = _items;
         RecomputeSize();
-        ApplyStoredPosition();
+        // Position is applied in OnSourceInitialized: cross-monitor placement happens in
+        // pixels (FR-5), which needs the HWND. That runs inside Show(), before first paint.
         Loaded += OnLoadedLoadIcons;
         Loaded += (_, _) => HookItemsPanel();
 
@@ -101,37 +102,56 @@ public partial class DockWindow : Window
 
     private double DpiScale => VisualTreeHelper.GetDpi(this).DpiScaleX;
 
-    /// <summary>Places the window from config: on its home monitor if present, else primary.</summary>
+    private nint Hwnd => new WindowInteropHelper(this).Handle;
+
+    /// <summary>Window rect in screen pixels; null until the HWND exists.</summary>
+    internal RectD? PxBounds =>
+        Hwnd is var hwnd && hwnd != 0 && WindowGeometry.GetBounds(hwnd) is { } px
+            ? new RectD(px.Left, px.Top, px.Width, px.Height)
+            : null;
+
+    /// <summary>
+    /// Places the window from config: on its home monitor if present, else primary.
+    /// All cross-monitor math is in pixels — config offsets are DIPs in the HOME
+    /// monitor's scale, converted with that monitor's own DPI (FR-5).
+    /// </summary>
     private void ApplyStoredPosition()
     {
-        var monitors = MonitorLayout.GetAll(DpiScale);
+        var hwnd = Hwnd;
+        if (hwnd == 0 || WindowGeometry.GetBounds(hwnd) is not { } px)
+        {
+            return; // pre-HWND; OnSourceInitialized calls again
+        }
+
+        var monitors = MonitorLayout.GetAll();
+        if (monitors.Count == 0)
+        {
+            return; // headless transition (RDP, sleep): leave it, fixed on next display change
+        }
+
         _applyingPosition = true;
         try
         {
-            if (monitors.Count == 0)
-            {
-                // Headless transition (RDP, sleep): keep raw values, fixed on next display change.
-                Left = _config.Left;
-                Top = _config.Top;
-                return;
-            }
-
             if (_config.Monitor is null)
             {
-                // Legacy absolute position (pre-T1.5): adopt whichever monitor it is on.
-                var adopted = MonitorLayout.Containing(
-                    monitors, new Point(_config.Left + Width / 2, _config.Top + Height / 2));
+                // Legacy absolute DIPs (pre-T1.5, written under one uniform scale — this
+                // window's startup scale): adopt whichever monitor that point lands on.
+                var scale = DpiScale;
+                var adopted = MonitorLayout.ContainingPx(
+                    monitors, _config.Left * scale + px.Width / 2.0, _config.Top * scale + px.Height / 2.0);
                 _config.Monitor = adopted.Device;
-                _config.Left -= adopted.WorkArea.X;
-                _config.Top -= adopted.WorkArea.Y;
+                _config.Left = (_config.Left * scale - adopted.PxWorkArea.Left) / adopted.Scale;
+                _config.Top = (_config.Top * scale - adopted.PxWorkArea.Top) / adopted.Scale;
                 _save(_config);
             }
 
             var home = MonitorLayout.ByDevice(monitors, _config.Monitor);
             _displaced = home is null;
-            var area = (home ?? MonitorLayout.Primary(monitors)).WorkArea;
-            Left = Clamp(area.X + _config.Left, area.X, area.Right - Width);
-            Top = Clamp(area.Y + _config.Top, area.Y, area.Bottom - Height);
+            var target = home ?? MonitorLayout.Primary(monitors);
+            var work = target.PxWorkArea;
+            var x = Clamp(work.Left + _config.Left * target.Scale, work.Left, work.Right - px.Width);
+            var y = Clamp(work.Top + _config.Top * target.Scale, work.Top, work.Bottom - px.Height);
+            WindowGeometry.SetPosition(hwnd, (int)Math.Round(x), (int)Math.Round(y));
         }
         finally
         {
@@ -139,19 +159,25 @@ public partial class DockWindow : Window
         }
     }
 
-    /// <summary>Re-homes the config to wherever the window sits now.</summary>
+    /// <summary>Re-homes the config to wherever the window sits now (pixel-space read).</summary>
     private void SyncConfigPosition()
     {
-        var monitors = MonitorLayout.GetAll(DpiScale);
+        var hwnd = Hwnd;
+        if (hwnd == 0 || WindowGeometry.GetBounds(hwnd) is not { } px)
+        {
+            return;
+        }
+
+        var monitors = MonitorLayout.GetAll();
         if (monitors.Count == 0)
         {
             return;
         }
 
-        var monitor = MonitorLayout.Containing(monitors, new Point(Left + Width / 2, Top + Height / 2));
+        var monitor = MonitorLayout.ContainingPx(monitors, px.Left + px.Width / 2.0, px.Top + px.Height / 2.0);
         _config.Monitor = monitor.Device;
-        _config.Left = Left - monitor.WorkArea.X;
-        _config.Top = Top - monitor.WorkArea.Y;
+        _config.Left = (px.Left - monitor.PxWorkArea.Left) / monitor.Scale;
+        _config.Top = (px.Top - monitor.PxWorkArea.Top) / monitor.Scale;
     }
 
     /// <summary>
@@ -171,7 +197,10 @@ public partial class DockWindow : Window
             case WindowMessages.WmEnterSizeMove:
             {
                 var (cursorX, cursorY) = NativeCursor.GetPosition();
-                _moveGrabOffset = (cursorX - Left * DpiScale, cursorY - Top * DpiScale);
+                if (WindowGeometry.GetBounds(hwnd) is { } px)
+                {
+                    _moveGrabOffset = (cursorX - px.Left, cursorY - px.Top);
+                }
                 return 0;
             }
             case WindowMessages.WmExitSizeMove:
@@ -206,7 +235,7 @@ public partial class DockWindow : Window
         var (snappedLeft, snappedTop) = SnapSolver.Snap(
             new RectD(candidateLeft, candidateTop, right - left, bottom - top),
             new RectD(work.Left, work.Top, work.Width, work.Height),
-            _manager.OtherDockRects(this, DpiScale),
+            _manager.OtherDockRects(this),
             SnapThreshold * DpiScale);
 
         WindowMessages.WriteRect(
@@ -296,14 +325,14 @@ public partial class DockWindow : Window
 
     private double HomeWorkAreaWidth()
     {
-        var monitors = MonitorLayout.GetAll(DpiScale);
+        var monitors = MonitorLayout.GetAll();
         if (monitors.Count == 0)
         {
             return SystemParameters.WorkArea.Width;
         }
         var home = (_config.Monitor is { } device ? MonitorLayout.ByDevice(monitors, device) : null)
                    ?? MonitorLayout.Primary(monitors);
-        return home.WorkArea.Width;
+        return home.DipWorkAreaWidth;
     }
 
     private void HookItemsPanel()
@@ -896,6 +925,32 @@ public partial class DockWindow : Window
         var handle = new WindowInteropHelper(this).Handle;
         WindowStyling.MakeUnfocusableToolWindow(handle);
         HwndSource.FromHwnd(handle)?.AddHook(OnWindowMessage);
+        ApplyStoredPosition();
+    }
+
+    // The window crossed to (or its monitor changed to) a different DPI. WPF rescales the
+    // visuals; what it can't do is refetch shell icons at the new physical size (FR-5) or
+    // recompute percentage widths against the new DIP work-area size.
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        RecomputeSize();
+        _ = LoadIconsAsync(_items.ToList());
+
+        // WPF never resizes a layered (AllowsTransparency) window on a DPI change: the
+        // old pixel size sticks (WM_DPICHANGED even "suggests" it), the rescaled content
+        // clips, and WPF re-derives DIP size from those stale pixels. Assert the pixel
+        // size the DIP size implies at the new scale, after WPF's own handling settles.
+        var hwnd = Hwnd;
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (WindowGeometry.GetBounds(hwnd) is { } px)
+            {
+                WindowGeometry.SetBounds(hwnd, px.Left, px.Top,
+                    (int)Math.Round(Width * newDpi.DpiScaleX),
+                    (int)Math.Round(Height * newDpi.DpiScaleY));
+            }
+        });
     }
 
     // Docks are desktop fixtures: refuse minimize/maximize from Win+M, "minimize all" tools, etc.

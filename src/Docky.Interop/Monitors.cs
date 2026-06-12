@@ -14,7 +14,11 @@ public static partial class Monitors
         public int Height => Bottom - Top;
     }
 
-    public sealed record MonitorInfo(string DeviceName, PxRect Bounds, PxRect WorkArea, bool IsPrimary);
+    /// <param name="Dpi">Effective DPI of the monitor (user scale included); 96 = 100%.</param>
+    public sealed record MonitorInfo(string DeviceName, PxRect Bounds, PxRect WorkArea, bool IsPrimary, uint Dpi)
+    {
+        public double Scale => Dpi / 96.0;
+    }
 
     public static unsafe IReadOnlyList<MonitorInfo> GetAll()
     {
@@ -39,12 +43,20 @@ public static partial class Monitors
         {
             var device = new string(info.szDevice); // stops at the buffer's null terminator
 
+            // MDT_EFFECTIVE_DPI (0): the scale factor the user set for this display (FR-5).
+            uint dpiX, dpiY;
+            if (GetDpiForMonitor(hMonitor, 0, &dpiX, &dpiY) != 0)
+            {
+                dpiX = 96;
+            }
+
             var results = (List<MonitorInfo>)GCHandle.FromIntPtr(dwData).Target!;
             results.Add(new MonitorInfo(
                 device,
                 ToPxRect(info.rcMonitor),
                 ToPxRect(info.rcWork),
-                (info.dwFlags & MonitorInfoFPrimary) != 0));
+                (info.dwFlags & MonitorInfoFPrimary) != 0,
+                dpiX));
         }
         return 1; // continue enumeration
     }
@@ -77,4 +89,8 @@ public static partial class Monitors
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static unsafe partial bool GetMonitorInfoW(nint hMonitor, MONITORINFOEXW* lpmi);
+
+    // Returns an HRESULT; S_OK = 0. Win 8.1+ (we target Win10 1809+, SPEC §2).
+    [LibraryImport("shcore.dll")]
+    private static unsafe partial int GetDpiForMonitor(nint hmonitor, int dpiType, uint* dpiX, uint* dpiY);
 }
