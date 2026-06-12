@@ -20,7 +20,7 @@ Pick the first `[ ]` task whose dependencies are all `[x]`. One `[~]` at a time.
 - [x] **T1.5** Dock positioning, multi-monitor, snapping *(deps: T1.4)* — done 2026-06-11 (restart + unplug/replug verified live on 2 monitors; snap drag = user spot-check)
 - [x] **T1.6** Sizing modes and alignment *(deps: T1.4)* — done 2026-06-11 (user confirmed sizes + alignment + auto-fit greying)
 - [x] **T1.7** Multiple docks *(deps: T1.5, T1.6)* — done 2026-06-12 (user confirmed full lifecycle; duplicate-offset fix after user report)
-- [ ] **T1.8** Per-monitor DPI pass *(deps: T1.7)*
+- [~] **T1.8** Per-monitor DPI pass *(deps: T1.7)* — 2026-06-12 code complete + robotic scale-drill pass; user to verify icon crispness on a scaled monitor
 - [ ] **CP-B** Phase 1 checkpoint — daily-drivable launcher, user starts using it *(deps: T1.3, T1.8)*
 
 ## Phase 2 — Customization
@@ -66,6 +66,13 @@ Record here any choice the spec left open, with date and rationale. Update SPEC.
 
 ## Session log
 Newest entry on top. Format: `### YYYY-MM-DD — <agent/session>` then bullets: tasks touched, surprises, handoff notes.
+
+### 2026-06-12 — T1.8 per-monitor DPI (code complete)
+- PMv2 manifest (+ `dpiAware` system-aware fallback). `Monitors` interop now reports each display's effective DPI (`GetDpiForMonitor`, MDT_EFFECTIVE_DPI — verified on learn.microsoft.com). `MonitorLayout` reworked: pixel rects for all cross-monitor geometry, per-monitor DIP sizes for within-monitor math (mixed-DPI DIP rects are NOT one coordinate space). `DockWindow` now positions in raw pixels via new `Docky.Interop.WindowGeometry` (GetWindowRect/MoveWindow) — placement moved from ctor to `OnSourceInitialized` (needs the HWND; still pre-first-paint). Config schema unchanged: Left/Top are DIPs in the home monitor's own scale.
+- **Big find: WPF never resizes layered (`AllowsTransparency`) windows on WM_DPICHANGED.** The visual tree rescales but the old pixel size sticks — content clips, and WPF re-derives DIP size from the stale pixels (`ActualWidth` drifted 120→80). Windows' suggested rect is useless too (it suggests the unchanged size). Fix: `OnDpiChanged` asserts pixel size = DIP size × new scale (deferred past WPF's own handling), refetches shell icons at the new physical size, and recomputes percentage widths.
+- **Verified robotically** (DISPLAYCONFIG scale tool flips DISPLAY2 100↔150% live; all probes on a PMv2 thread — system-aware probes get virtualized coordinates): dock on DISPLAY2 at 150% = exactly (work+450, work+300) 180×111 px for a 120×74 DIP dock; restore = exact original rect; cross-monitor MoveWindow 150%↔100% resizes 180↔120 px and re-homes config; live "50% of screen" on the scaled monitor = 960 px = 640 DIP × 1.5, and stays 960 px (= 960 DIP) after restoring 100% — DIP semantics consistent across scales. errors.log clean. User's dock untouched throughout.
+- Tooling for future agents: `%TEMP%\DpiTool.cs` (set per-monitor scale via DISPLAYCONFIG -3/-4), `MonProbe.cs` (per-monitor work areas + DPI, has `GoPerMonitor()` for the probe thread), `DockLister.cs`, `DpiProbe.cs` (window awareness/DPI).
+- User to verify (AC: crispness): set DISPLAY2 to 125/150%, drag a dock across monitors — icons should re-render crisp (not blurry-upscaled) and the dock should keep proportions; also eyeball the empty-hint/dialog text at the scaled size.
 
 ### 2026-06-12 — T1.7 closed (user pass + duplicate-offset fix)
 - User confirmed the full T1.7 lifecycle works. One report: **duplicating an edge-snapped dock hid the copy behind the original** — the +24/+24 offset got clamped back onto the source by ApplyStoredPosition. Fix: the clone now offsets 100 DIPs toward its monitor's vertical center (top-half docks go down, bottom-half go up; headless fallback keeps +24). Verified robotically on the real bottom-snapped dock: copy landed exactly 100 above / 24 right; deleted the test copy via the confirm-dialog path afterwards (also re-exercised delete→trash). T1.7 → done.
