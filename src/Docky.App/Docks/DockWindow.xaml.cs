@@ -203,16 +203,19 @@ public partial class DockWindow : Window
                 }
                 return 0;
             }
-            case WindowMessages.WmExitSizeMove:
-                _moveGrabOffset = null;
-                return 0;
-            case WindowMessages.WmMoving when _snapEnabled():
+            case WindowMessages.WmMoving:
                 break;
             default:
                 return 0;
         }
 
         var (left, top, right, bottom) = WindowMessages.ReadRect(lParam);
+        // The move loop re-proposes the pixel size captured at drag start; after a
+        // mid-drag DPI crossing that stale size re-stretches the window on every mouse
+        // move (content rescales, window doesn't). Re-derive the pixel size from the
+        // DIP size at the window's CURRENT dpi instead of trusting the proposal.
+        var width = (int)Math.Round(Width * DpiScale);
+        var height = (int)Math.Round(Height * DpiScale);
         double candidateLeft = left, candidateTop = top;
         if (_moveGrabOffset is { } grab)
         {
@@ -221,29 +224,30 @@ public partial class DockWindow : Window
             candidateTop = cursorY - grab.Y;
         }
 
-        var center = new Point(candidateLeft + (right - left) / 2.0, candidateTop + (bottom - top) / 2.0);
+        var snappedLeft = candidateLeft;
+        var snappedTop = candidateTop;
         var monitors = Monitors.GetAll();
-        if (monitors.Count == 0)
+        if (_snapEnabled() && monitors.Count > 0)
         {
-            return 0;
-        }
-        var monitor = monitors.FirstOrDefault(m =>
-            center.X >= m.Bounds.Left && center.X < m.Bounds.Right
-            && center.Y >= m.Bounds.Top && center.Y < m.Bounds.Bottom) ?? monitors[0];
+            var center = new Point(candidateLeft + width / 2.0, candidateTop + height / 2.0);
+            var monitor = monitors.FirstOrDefault(m =>
+                center.X >= m.Bounds.Left && center.X < m.Bounds.Right
+                && center.Y >= m.Bounds.Top && center.Y < m.Bounds.Bottom) ?? monitors[0];
 
-        var work = monitor.WorkArea;
-        var (snappedLeft, snappedTop) = SnapSolver.Snap(
-            new RectD(candidateLeft, candidateTop, right - left, bottom - top),
-            new RectD(work.Left, work.Top, work.Width, work.Height),
-            _manager.OtherDockRects(this),
-            SnapThreshold * DpiScale);
+            var work = monitor.WorkArea;
+            (snappedLeft, snappedTop) = SnapSolver.Snap(
+                new RectD(candidateLeft, candidateTop, width, height),
+                new RectD(work.Left, work.Top, work.Width, work.Height),
+                _manager.OtherDockRects(this),
+                SnapThreshold * DpiScale);
+        }
 
         WindowMessages.WriteRect(
             lParam,
             (int)Math.Round(snappedLeft),
             (int)Math.Round(snappedTop),
-            (int)Math.Round(snappedLeft) + (right - left),
-            (int)Math.Round(snappedTop) + (bottom - top));
+            (int)Math.Round(snappedLeft) + width,
+            (int)Math.Round(snappedTop) + height);
         handled = true;
         return 1; // TRUE: message processed
     }

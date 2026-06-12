@@ -77,6 +77,21 @@ public static class ShellIcons
                 return null;
             }
 
+            // The shell hands back STRAIGHT-alpha DIBs (verified: edge pixels carry color
+            // channels greater than their alpha). Premultiply for Pbgra32 consumers, or
+            // anti-aliased edges render too bright — white dots on rounded icon corners.
+            for (var i = 0; i < pixels.Length; i += 4)
+            {
+                var alpha = pixels[i + 3];
+                if (alpha == 255)
+                {
+                    continue;
+                }
+                pixels[i] = (byte)(pixels[i] * alpha / 255);
+                pixels[i + 1] = (byte)(pixels[i + 1] * alpha / 255);
+                pixels[i + 2] = (byte)(pixels[i + 2] * alpha / 255);
+            }
+
             return new IconBitmap(width, height, width * 4, pixels);
         }
         finally
