@@ -20,7 +20,7 @@ Pick the first `[ ]` task whose dependencies are all `[x]`. One `[~]` at a time.
 - [x] **T1.5** Dock positioning, multi-monitor, snapping *(deps: T1.4)* — done 2026-06-11 (restart + unplug/replug verified live on 2 monitors; snap drag = user spot-check)
 - [x] **T1.6** Sizing modes and alignment *(deps: T1.4)* — done 2026-06-11 (user confirmed sizes + alignment + auto-fit greying)
 - [x] **T1.7** Multiple docks *(deps: T1.5, T1.6)* — done 2026-06-12 (user confirmed full lifecycle; duplicate-offset fix after user report)
-- [~] **T1.8** Per-monitor DPI pass *(deps: T1.7)* — 2026-06-12 code complete + robotic scale-drill pass; user to verify icon crispness on a scaled monitor
+- [x] **T1.8** Per-monitor DPI pass *(deps: T1.7)* — done 2026-06-12 (user confirmed after 3 fix rounds: drag crossing, snap anchoring, scale-displacement guard)
 - [ ] **CP-B** Phase 1 checkpoint — daily-drivable launcher, user starts using it *(deps: T1.3, T1.8)*
 
 ## Phase 2 — Customization
@@ -66,6 +66,9 @@ Record here any choice the spec left open, with date and rationale. Update SPEC.
 
 ## Session log
 Newest entry on top. Format: `### YYYY-MM-DD — <agent/session>` then bullets: tasks touched, surprises, handoff notes.
+
+### 2026-06-12 — T1.8 closed (user confirmed)
+- User confirmed the 150% round-trip on their primary works. T1.8 → done. Phase 1 tasks complete; **next is CP-B** (fresh-profile checkpoint: user builds a real dock entirely through the UI — browser, editor, two folders, two URLs — restarts, and starts daily-driving; friction notes go in this file).
 
 ### 2026-06-12 — T1.8 primary-monitor verification (user report was pre-fix build)
 - User reported the bottom-snapped main dock going partially behind the taskbar at 150% and not restoring at 100% — **on the PRIMARY monitor** (their Settings "display 2" = our `\\.\DISPLAY1`, the 2560×1440; Settings numbering ≠ GDI device names — gotcha for future agents). Their test ran on the build BEFORE the round-2 fixes; the stale 37px-up position was leftover session state (configs were intact — the displacement guard had protected them) and a restart self-healed it.
