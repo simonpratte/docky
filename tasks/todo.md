@@ -19,7 +19,7 @@ Pick the first `[ ]` task whose dependencies are all `[x]`. One `[~]` at a time.
 - [x] **T1.4** Edit mode, reorder, dividers *(deps: T1.1)* — done 2026-06-11 (user confirmed reorder, drag-off remove, "+", locked, tray indicator)
 - [x] **T1.5** Dock positioning, multi-monitor, snapping *(deps: T1.4)* — done 2026-06-11 (restart + unplug/replug verified live on 2 monitors; snap drag = user spot-check)
 - [x] **T1.6** Sizing modes and alignment *(deps: T1.4)* — done 2026-06-11 (user confirmed sizes + alignment + auto-fit greying)
-- [~] **T1.7** Multiple docks *(deps: T1.5, T1.6)* — started 2026-06-11
+- [~] **T1.7** Multiple docks *(deps: T1.5, T1.6)* — 2026-06-11 code complete + robotic lifecycle pass; user to verify visuals (hint, dialogs, edit-mode spawn, dock-to-dock snap)
 - [ ] **T1.8** Per-monitor DPI pass *(deps: T1.7)*
 - [ ] **CP-B** Phase 1 checkpoint — daily-drivable launcher, user starts using it *(deps: T1.3, T1.8)*
 
@@ -66,6 +66,14 @@ Record here any choice the spec left open, with date and rationale. Update SPEC.
 
 ## Session log
 Newest entry on top. Format: `### YYYY-MM-DD — <agent/session>` then bullets: tasks touched, surprises, handoff notes.
+
+### 2026-06-11 — T1.7 multiple docks (code complete)
+- T1.7 in 4 slices, all committed: (1) `ConfigStore.DeleteDock` archives to `docks/trash/` (collision-safe, never overwrites an earlier archive) + `DockManager` owning all windows — App now loads every dock file; (2) tray "New dock" spawns near cursor via the legacy `Monitor=null` adoption path + flips global edit mode on so the new dock inherits it; "Drag an app here" hint visible whenever a dock has 0 items; (3) background menu Rename…/Duplicate/Delete dock… — `Dialogs/PromptWindow` is a themed unowned modal activated explicitly (a NOACTIVATE owner pushes MessageBox behind everything, T1.3 finding); `ConfigStore.DuplicateDock` clones via serializer round-trip (fresh ids) so future style fields can't be missed; (4) other docks feed `SnapSolver` as snap targets via `DockManager.OtherDockRects`.
+- **Guard added:** `DockWindow.Closed` stops the pending position-save timer — without it a debounced save could resurrect a deleted dock's json after `DeleteDock`.
+- **Verified robotically** (SendInput + UIAutomation): Duplicate → 3rd window at exactly +24/+24 with "… copy" name; Rename via PromptWindow → json name "Tools"; Delete via confirm → window gone, json in trash; restart → deleted stays deleted, survivors restore; tray right-click → "New dock" → window near tray cursor (clamped into work area), monitor adopted, main dock grew 274→316 = "+" button = edit mode propagated. errors.log clean throughout.
+- **UIA gotcha for future agents:** dock context menus self-dismiss well under 1s under synthetic input — `FindFirst` immediately after the click (the menu is queryable at 0ms), not after a polite sleep; menus left open swallow the next click as a dismiss.
+- **Cleanup note:** killing the app while edit mode is on persists the edit-mode recentering (dock shifted 21px = half the "+" button width). Restored the user's dock by hand. Pre-existing quirk, not T1.7-specific — worth a look in T1.8/T4.2.
+- User to verify: empty-dock hint visuals, dialog look & feel, New dock spawning in edit mode, dragging a dock snapping to another dock's edges.
 
 ### 2026-06-11 — tray menu root cause found + T1.6 closed
 - **Tray menu first-open flash, FINAL fix (user confirmed):** the chain had three layers — (1) H.NotifyIcon's custom tooltip popup killing the menu ~1s in (fixed: `UseStandardTooltip`), (2) H.NotifyIcon's own ShowContextMenu activating the *message window* after open on the menu's first-ever open (fixed: menu no longer assigned to `TaskbarIcon.ContextMenu`; we open it ourselves on `TrayRightMouseUp`), and (3) the real kicker: **`SetForegroundWindow` fails on hidden windows**, so pre-activating the invisible tray message window did nothing. The working pattern: foreground a *visible* window of ours (the dock) BEFORE opening — same owner pattern the dock menus use. `ActivateWindow` also gained an `AttachThreadInput` fallback (verified on learn.microsoft.com) for when another process holds the foreground lock.
